@@ -1,0 +1,164 @@
+// analytics.js — all dashboard & report figures are derived here from the raw
+// transactions, so every number is traceable to underlying records. Internal
+// transfers are ALWAYS excluded from income/expense/cash-flow so money moving
+// between your own accounts is never double-counted.
+
+import { monthKey } from './format.js'
+import { formatPeso } from './money.js'
+
+export function isTransfer(t) {
+  return t.type === 'transfer' || !!t.transferGroupId
+}
+
+/** Money-in for the period, excluding transfers. Returns positive centavos. */
+export function totalIncome(txns) {
+  return txns
+    .filter((t) => !isTransfer(t) && t.amount > 0)
+    .reduce((a, t) => a + t.amount, 0)
+}
+
+/** Money-out for the period, excluding transfers. Returns positive centavos. */
+export function totalExpenses(txns) {
+  return txns
+    .filter((t) => !isTransfer(t) && t.amount < 0)
+    .reduce((a, t) => a + Math.abs(t.amount), 0)
+}
+
+export function netCashFlow(txns) {
+  return totalIncome(txns) - totalExpenses(txns)
+}
+
+/** Savings rate = net / income, as a 0–100 percentage. 0 when no income. */
+export function savingsRate(txns) {
+  const income = totalIncome(txns)
+  if (income <= 0) return 0
+  return Math.round((netCashFlow(txns) / income) * 100)
+}
+
+/** Filter transactions to a single YYYY-MM month. */
+export function inMonth(txns, key) {
+  return txns.filter((t) => monthKey(t.date) === key)
+}
+
+/** Spending grouped by category (expenses only, transfers excluded). */
+export function spendingByCategory(txns) {
+  const map = new Map()
+  for (const t of txns) {
+    if (isTransfer(t) || t.amount >= 0) continue
+    const key = t.category || 'Uncategorized'
+    map.set(key, (map.get(key) || 0) + Math.abs(t.amount))
+  }
+  return [...map.entries()]
+    .map(([category, amount]) => ({ category, amount }))
+    .sort((a, b) => b.amount - a.amount)
+}
+
+/** Spending grouped by account (expenses only). */
+export function spendingByAccount(txns, accounts) {
+  const names = new Map(accounts.map((a) => [a.id, a.name]))
+  const map = new Map()
+  for (const t of txns) {
+    if (isTransfer(t) || t.amount >= 0) continue
+    map.set(t.accountId, (map.get(t.accountId) || 0) + Math.abs(t.amount))
+  }
+  return [...map.entries()]
+    .map(([accountId, amount]) => ({ accountId, name: names.get(accountId) || 'Unknown', amount }))
+    .sort((a, b) => b.amount - a.amount)
+}
+
+/** Income grouped by category. */
+export function incomeByCategory(txns) {
+  const map = new Map()
+  for (const t of txns) {
+    if (isTransfer(t) || t.amount <= 0) continue
+    const key = t.category || 'Other Income'
+    map.set(key, (map.get(key) || 0) + t.amount)
+  }
+  return [...map.entries()]
+    .map(([category, amount]) => ({ category, amount }))
+    .sort((a, b) => b.amount - a.amount)
+}
+
+/**
+ * Monthly cash-flow trend for the last `count` months ending at `endKey`.
+ * Returns [{month, income, expenses, net}] oldest→newest.
+ */
+export function monthlyTrend(txns, endKey, count = 6) {
+  const [ey, em] = endKey.split('-').map(Number)
+  const rows = []
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(ey, em - 1 - i, 1)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const monthTx = inMonth(txns, key)
+    rows.push({
+      month: key,
+      income: totalIncome(monthTx),
+      expenses: totalExpenses(monthTx),
+      net: netCashFlow(monthTx),
+    })
+  }
+  return rows
+}
+
+/** All month keys present in the data, newest first. */
+export function availableMonths(txns) {
+  const set = new Set(txns.map((t) => monthKey(t.date)).filter(Boolean))
+  return [...set].sort((a, b) => b.localeCompare(a))
+}
+
+/**
+ * Generate plain-language, data-backed insights comparing this month to last.
+ * Returns an array of {tone, text}. Never invents figures.
+ */
+export function buildInsights(txns, thisKey, prevKey, subscriptions = []) {
+  const insights = []
+  const thisTx = inMonth(txns, thisKey)
+  const prevTx = inMonth(txns, prevKey)
+  if (thisTx.length === 0) return insights
+
+  const thisByCat = new Map(spendingByCategory(thisTx).map((r) => [r.category, r.amount]))
+  const prevByCat = new Map(spendingByCategory(prevTx).map((r) => [r.category, r.amount]))
+
+  // Biggest category movements.
+  const cats = new Set([...thisByCat.keys(), ...prevByCat.keys()])
+  const moves = []
+  for (const c of cats) {
+    const now = thisByCat.get(c) || 0
+    const before = prevByCat.get(c) || 0
+    const diff = now - before
+    if (Math.abs(diff) >= 50000) moves.push({ category: c, diff, now, before }) // ≥ ₱500
+  }
+  moves.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+  for (const m of moves.slice(0, 2)) {
+    if (m.diff > 0) {
+      insights.push({ tone: 'warn', text: `You spent ${formatPeso(m.diff)} more on ${m.category} than last month.` })
+    } else {
+      const pct = m.before > 0 ? Math.round((Math.abs(m.diff) / m.before) * 100) : 0
+      insights.push({ tone: 'good', text: `Your ${m.category} spending went down${pct ? ` by ${pct}%` : ''} this month — nice.` })
+    }
+  }
+
+  // Savings rate.
+  const rate = savingsRate(thisTx)
+  if (totalIncome(thisTx) > 0) {
+    if (rate >= 20) insights.push({ tone: 'good', text: `You saved ${rate}% of your income this month. Keep it up!` })
+    else if (rate < 0) insights.push({ tone: 'warn', text: `You spent more than you earned this month. Time to review your Money Out.` })
+    else insights.push({ tone: 'neutral', text: `Your savings rate this month is ${rate}%.` })
+  }
+
+  // Subscriptions.
+  const confirmed = subscriptions.filter((s) => s.status === 'confirmed')
+  if (confirmed.length > 0) {
+    const monthly = confirmed.reduce((a, s) => {
+      const perMonth = s.frequency === 'annual' ? s.amount / 12 : s.frequency === 'weekly' ? s.amount * 4.33 : s.frequency === 'biweekly' ? s.amount * 2.17 : s.amount
+      return a + perMonth
+    }, 0)
+    insights.push({ tone: 'neutral', text: `You have ${confirmed.length} recurring payment${confirmed.length > 1 ? 's' : ''} totaling about ${formatPeso(Math.round(monthly))} a month.` })
+  }
+
+  // Top spending category.
+  const top = spendingByCategory(thisTx)[0]
+  if (top) insights.push({ tone: 'neutral', text: `Your biggest expense this month is ${top.category} at ${formatPeso(top.amount)}.` })
+
+  return insights
+}

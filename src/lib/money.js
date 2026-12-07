@@ -1,0 +1,65 @@
+// money.js — all monetary values in PesoLens are stored as integer centavos
+// (minor units). This avoids floating-point errors like 0.1 + 0.2 !== 0.3.
+// A value of 150000 means ₱1,500.00.
+
+/** Parse a user/string/number peso value into integer centavos. */
+export function toCentavos(value) {
+  if (value === null || value === undefined || value === '') return 0
+  if (typeof value === 'number') {
+    return Math.round(value * 100)
+  }
+  // String: strip currency symbols, thousands separators, spaces, and
+  // parentheses (accounting notation for negatives).
+  let s = String(value).trim()
+  if (!s) return 0
+  let negative = false
+  if (/^\(.*\)$/.test(s)) {
+    negative = true
+    s = s.slice(1, -1)
+  }
+  s = s.replace(/[₱$,\s]/g, '')
+  if (s.startsWith('-')) {
+    negative = true
+    s = s.slice(1)
+  } else if (s.endsWith('-')) {
+    // Some bank exports put the minus sign after the number.
+    negative = true
+    s = s.slice(0, -1)
+  }
+  if (s === '' || isNaN(Number(s))) return 0
+  const centavos = Math.round(Number(s) * 100)
+  return negative ? -centavos : centavos
+}
+
+/** Convert integer centavos back to a plain number of pesos (for charts/export). */
+export function toPesos(centavos) {
+  return (centavos || 0) / 100
+}
+
+/** Format integer centavos as a localized peso string, e.g. ₱1,500.00. */
+export function formatPeso(centavos, { sign = false, decimals = 2 } = {}) {
+  const value = (centavos || 0) / 100
+  const formatted = new Intl.NumberFormat('en-PH', {
+    style: 'currency',
+    currency: 'PHP',
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Math.abs(value))
+  if (sign && centavos > 0) return '+' + formatted
+  if (centavos < 0) return '-' + formatted
+  return formatted
+}
+
+/** Compact peso label for axes, e.g. ₱1.5k, ₱2.3M. */
+export function formatPesoCompact(centavos) {
+  const value = Math.abs((centavos || 0) / 100)
+  const neg = centavos < 0 ? '-' : ''
+  if (value >= 1_000_000) return `${neg}₱${(value / 1_000_000).toFixed(1)}M`
+  if (value >= 1_000) return `${neg}₱${(value / 1_000).toFixed(1)}k`
+  return `${neg}₱${value.toFixed(0)}`
+}
+
+/** Sum a list of centavo integers safely. */
+export function sumCentavos(list) {
+  return list.reduce((acc, n) => acc + (n || 0), 0)
+}

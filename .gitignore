@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dev-dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+
+# Env / secrets (PesoLens needs none, but never commit any)
+.env
+.env.*
+*.local
+
+# Test coverage
+coverage/
+
+# local mkcert HTTPS certs — never commit
+certs/
+
+# delivered build artifacts / exports — not source, not for the public repo
+output/

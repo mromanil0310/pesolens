@@ -1,0 +1,100 @@
+# PesoLens — User Guide
+
+A friendly walkthrough. No accounting knowledge needed.
+
+## 1. Opening PesoLens
+
+Just open the app in your browser. There's **no sign-up and no password to create**. Your data
+stays on your device.
+
+On your phone, you can tap your browser menu and choose **"Add to Home Screen"** (iPhone) or
+**"Install app"** (Android/Chrome). After that it opens like a normal app and works even without
+internet.
+
+## 2. Want to look around first?
+
+Go to **Settings → Load sample data**. This fills PesoLens with the example finances of a typical
+Filipino professional so you can see how everything works. When you're ready for your own money,
+go back to **Settings → Remove sample data**. Sample data is always labelled and never mixed with
+your real records.
+
+## 3. Add your accounts
+
+Go to **Accounts → Add account**. Add each place your money lives:
+
+- **GCash**, **Maya** → choose type *E-Wallet*
+- Your bank (BDO, BPI, etc.) → *Savings* or *Checking*
+- **Cash** in your wallet → *Cash*
+- A **credit card** → *Credit Card* (enter how much you currently owe)
+
+Enter an **opening balance** if you know it. This is the balance *before* the transactions you'll
+track. Leave it at 0 if you're unsure.
+
+## 4. Bring in your transactions
+
+### Export from your bank/wallet first
+In your bank or e-wallet app, look for **"Export"**, **"Download statement"**, or **"Transaction
+history"**. Choose **CSV** or **Excel** if the app offers it — these work best. A text-based PDF
+also works.
+
+### Import into PesoLens
+1. Go to **Import Statements**.
+2. Choose the institution (e.g. GCash) and which PesoLens account it goes into.
+3. Pick your file.
+4. PesoLens shows a **preview**. If any columns look wrong, fix them in the **Map columns** step.
+5. **Review** the transactions. Duplicates you already have are unticked automatically.
+6. Tap **Import**. Done!
+
+> **Locked PDF?** If your PDF needs a password, type it in the password box before choosing the
+> file — or, easier, export a CSV/Excel instead.
+
+## 5. Check your transactions
+
+Open **Transactions** to see everything together. You can:
+- **Search** by description, category or notes
+- **Filter** by account, category, type or date
+- Tap any transaction to **change its category**, add a **note**, or delete it
+- Tap **Add transaction** to record cash spending by hand
+
+When you fix a category, tick **"Remember…"** and PesoLens will categorize that merchant the same
+way next time — all on your device.
+
+## 6. Reconcile transfers
+
+When you move money between your own accounts (say, GCash top-up from your bank), that's **not**
+spending. On the **Transactions** page, if PesoLens spots matching pairs it shows **Reconcile
+transfers**. Confirm each real transfer so it doesn't get counted as Money In or Money Out.
+
+## 7. Set budgets
+
+Go to **Budgets → Set a budget**. Pick a category like *Food and Dining* and a monthly limit.
+PesoLens shows how much you've spent, how much is left, and warns you as you get close or go over.
+
+## 8. Track subscriptions
+
+Open **Subscriptions**. PesoLens looks for recurring payments (like Netflix or Spotify) and
+suggests them. Confirm the real ones and it will total up your monthly and yearly cost. You can
+also add subscriptions by hand.
+
+## 9. See the big picture
+
+- **Dashboard** — this month's money in, money out, net, available balance, top spending, trends,
+  and helpful insights.
+- **Reports** — pick any date range; see spending by category and account, income sources, 12-month
+  trends, savings rate, recurring totals, and year-to-date. **Download** it as CSV or Excel.
+
+## 10. Keep your data safe 🔐
+
+Your records live in this browser. If you clear your browsing data or lose your device, they're
+gone — so **back up regularly**:
+
+- **Settings → Download backup.** Set a **password** to encrypt the backup (recommended).
+- **Settings → Choose backup file** to restore. PesoLens verifies the file first and asks before
+  replacing your data.
+
+You can also **Export** all transactions to CSV/Excel anytime, and **Delete all data** when you
+want a clean slate.
+
+---
+
+That's it. The goal is simple: *"I finally understand where my money goes."*

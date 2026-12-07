@@ -1,0 +1,180 @@
+import { useState, useMemo } from 'react'
+import {
+  ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
+} from 'recharts'
+import { Download, FileSpreadsheet, BarChart3 } from 'lucide-react'
+import { useAccounts, useTransactions, useSubscriptions, categoryHex, categoryColor } from '../state/store.jsx'
+import {
+  totalIncome, totalExpenses, netCashFlow, savingsRate, spendingByCategory, spendingByAccount,
+  incomeByCategory, monthlyTrend, availableMonths,
+} from '../lib/analytics.js'
+import { annualizedCost } from '../lib/subscriptions.js'
+import { formatPeso, formatPesoCompact, toPesos } from '../lib/money.js'
+import { formatMonth, currentMonthKey, todayISO } from '../lib/format.js'
+import { exportRowsCSV, exportReportExcel } from '../lib/exportData.js'
+import { Card, Button, Field, EmptyState, Spinner, CatDot, Badge } from '../components/ui.jsx'
+
+export default function Reports() {
+  const accounts = useAccounts()
+  const txns = useTransactions()
+  const subs = useSubscriptions()
+
+  const allMonths = useMemo(() => availableMonths(txns || []).reverse(), [txns])
+  const defaultFrom = allMonths[0] ? `${allMonths[0]}-01` : `${currentMonthKey()}-01`
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+
+  const rangeFrom = from || defaultFrom
+  const rangeTo = to || todayISO()
+
+  const inRange = useMemo(
+    () => (txns || []).filter((t) => t.date >= rangeFrom && t.date <= rangeTo),
+    [txns, rangeFrom, rangeTo]
+  )
+
+  if (accounts === null || txns === null) return <Spinner />
+
+  if (txns.length === 0) {
+    return (
+      <>
+        <div className="page-head"><h1>Reports</h1><p>Understand your income, spending and savings over time.</p></div>
+        <Card><EmptyState icon={<BarChart3 size={26} />} title="Nothing to report yet">Import some transactions and your reports will appear here.</EmptyState></Card>
+      </>
+    )
+  }
+
+  const income = totalIncome(inRange)
+  const expenses = totalExpenses(inRange)
+  const net = netCashFlow(inRange)
+  const rate = savingsRate(inRange)
+  const byCat = spendingByCategory(inRange)
+  const byAcct = spendingByAccount(inRange, accounts)
+  const byIncome = incomeByCategory(inRange)
+  const trend = monthlyTrend(txns, currentMonthKey(), 12)
+  const confirmedSubs = (subs || []).filter((s) => s.status === 'confirmed')
+  const recurringMonthly = confirmedSubs.reduce((a, s) => a + (s.frequency === 'annual' ? s.amount / 12 : s.frequency === 'weekly' ? s.amount * 4.33 : s.frequency === 'biweekly' ? s.amount * 2.17 : s.amount), 0)
+  const recurringAnnual = confirmedSubs.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
+
+  // Year-to-date
+  const year = todayISO().slice(0, 4)
+  const ytd = (txns || []).filter((t) => t.date.startsWith(year))
+
+  function exportCSV() {
+    const rows = byCat.map((c) => ({ Category: c.category, 'Amount (PHP)': toPesos(c.amount).toFixed(2) }))
+    exportRowsCSV(rows, `pesolens-spending-${rangeFrom}_to_${rangeTo}.csv`)
+  }
+  async function exportExcel() {
+    await exportReportExcel([
+      { name: 'Summary', rows: [
+        { Metric: 'Money In', 'Amount (PHP)': toPesos(income).toFixed(2) },
+        { Metric: 'Money Out', 'Amount (PHP)': toPesos(expenses).toFixed(2) },
+        { Metric: 'Net cash flow', 'Amount (PHP)': toPesos(net).toFixed(2) },
+        { Metric: 'Savings rate (%)', 'Amount (PHP)': rate },
+      ] },
+      { name: 'By Category', rows: byCat.map((c) => ({ Category: c.category, 'Amount (PHP)': toPesos(c.amount).toFixed(2) })) },
+      { name: 'By Account', rows: byAcct.map((a) => ({ Account: a.name, 'Amount (PHP)': toPesos(a.amount).toFixed(2) })) },
+      { name: 'Income', rows: byIncome.map((c) => ({ Source: c.category, 'Amount (PHP)': toPesos(c.amount).toFixed(2) })) },
+      { name: 'Monthly Trend', rows: trend.map((m) => ({ Month: formatMonth(m.month), 'Money In': toPesos(m.income).toFixed(2), 'Money Out': toPesos(m.expenses).toFixed(2), Net: toPesos(m.net).toFixed(2) })) },
+    ], `pesolens-report-${rangeFrom}_to_${rangeTo}.xlsx`)
+  }
+
+  const maxCat = byCat[0]?.amount || 1
+
+  return (
+    <>
+      <div className="page-head row between wrap">
+        <div><h1>Reports</h1><p>{rangeFrom} to {rangeTo}</p></div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <Button variant="ghost" onClick={exportCSV}><Download size={16} /> CSV</Button>
+          <Button variant="ghost" onClick={exportExcel}><FileSpreadsheet size={16} /> Excel</Button>
+        </div>
+      </div>
+
+      <Card className="mb">
+        <div className="inline-fields" style={{ marginBottom: 0 }}>
+          <Field label="From date"><input type="date" value={from || defaultFrom} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="To date"><input type="date" value={to || todayISO()} onChange={(e) => setTo(e.target.value)} /></Field>
+        </div>
+      </Card>
+
+      <div className="grid cols-4 mb">
+        <div className="card stat"><span className="label">Money In</span><span className="value pos">{formatPeso(income)}</span></div>
+        <div className="card stat"><span className="label">Money Out</span><span className="value">{formatPeso(expenses)}</span></div>
+        <div className="card stat"><span className="label">Net cash flow</span><span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span></div>
+        <div className="card stat"><span className="label">Savings rate</span><span className="value">{rate}%</span></div>
+      </div>
+
+      <Card title="Monthly cash-flow trend (12 months)" className="mb">
+        <div style={{ width: '100%', height: 260 }}>
+          <ResponsiveContainer>
+            <LineChart data={trend} margin={{ top: 8, right: 10, left: -4, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+              <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={11} stroke="var(--muted)" />
+              <YAxis tickFormatter={formatPesoCompact} fontSize={11} stroke="var(--muted)" width={54} />
+              <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} />
+              <Line type="monotone" dataKey="income" name="Money In" stroke="#16a394" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="expenses" name="Money Out" stroke="#1d4e7a" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="net" name="Net" stroke="#e0a52b" strokeWidth={2} strokeDasharray="4 3" dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
+
+      <div className="grid cols-2 mb">
+        <Card title="Spending by category">
+          {byCat.length === 0 ? <EmptyState title="No spending in this range" /> : byCat.map((c) => (
+            <div key={c.category} style={{ padding: '7px 0' }}>
+              <div className="row between small"><span className="row" style={{ gap: 8 }}><CatDot color={categoryColor(c.category)} />{c.category}</span><span style={{ fontWeight: 600 }}>{formatPeso(c.amount)}</span></div>
+              <div className="progress" style={{ marginTop: 5 }}><span style={{ width: `${(c.amount / maxCat) * 100}%`, background: categoryHex(c.category) }} /></div>
+            </div>
+          ))}
+        </Card>
+
+        <div className="grid" style={{ gridTemplateColumns: '1fr', gap: 16, alignContent: 'start' }}>
+          <Card title="Spending by account">
+            {byAcct.length === 0 ? <p className="muted small">No spending in this range.</p> : byAcct.map((a) => (
+              <div key={a.accountId} className="row between" style={{ padding: '6px 0' }}>
+                <span className="small">{a.name}</span><span className="small" style={{ fontWeight: 600 }}>{formatPeso(a.amount)}</span>
+              </div>
+            ))}
+          </Card>
+          <Card title="Income sources">
+            {byIncome.length === 0 ? <p className="muted small">No income in this range.</p> : byIncome.map((c) => (
+              <div key={c.category} className="row between" style={{ padding: '6px 0' }}>
+                <span className="small">{c.category}</span><span className="small" style={{ fontWeight: 600, color: 'var(--good)' }}>{formatPeso(c.amount)}</span>
+              </div>
+            ))}
+          </Card>
+        </div>
+      </div>
+
+      <div className="grid cols-2">
+        <Card title="Recurring payments">
+          {confirmedSubs.length === 0 ? (
+            <p className="muted small">No confirmed recurring payments yet. Check the Subscriptions page.</p>
+          ) : (
+            <>
+              <div className="row between mb"><span className="muted small">About per month</span><b>{formatPeso(Math.round(recurringMonthly))}</b></div>
+              <div className="row between"><span className="muted small">Per year</span><b>{formatPeso(recurringAnnual)}</b></div>
+              <div className="divider" />
+              {confirmedSubs.map((s) => (
+                <div key={s.id} className="row between small" style={{ padding: '5px 0' }}>
+                  <span>{s.name} <Badge>{s.frequency}</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(s.amount)}</span>
+                </div>
+              ))}
+            </>
+          )}
+        </Card>
+
+        <Card title={`Year-to-date (${year})`}>
+          <div className="row between" style={{ padding: '6px 0' }}><span className="muted small">Money In</span><b style={{ color: 'var(--good)' }}>{formatPeso(totalIncome(ytd))}</b></div>
+          <div className="row between" style={{ padding: '6px 0' }}><span className="muted small">Money Out</span><b>{formatPeso(totalExpenses(ytd))}</b></div>
+          <div className="row between" style={{ padding: '6px 0' }}><span className="muted small">Net saved</span><b className={netCashFlow(ytd) >= 0 ? '' : ''} style={{ color: netCashFlow(ytd) >= 0 ? 'var(--good)' : 'var(--danger)' }}>{formatPeso(netCashFlow(ytd), { sign: true })}</b></div>
+          <div className="row between" style={{ padding: '6px 0' }}><span className="muted small">Savings rate</span><b>{savingsRate(ytd)}%</b></div>
+          <div className="divider" />
+          <p className="small muted">These figures exclude transfers between your own accounts, so money isn't double-counted.</p>
+        </Card>
+      </div>
+    </>
+  )
+}

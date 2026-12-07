@@ -1,0 +1,32 @@
+{
+  "name": "pesolens",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PesoLens — a privacy-first personal finance organizer for Filipinos. Your money, all in one place. Your data, under your control.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:lan": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "preview:https": "node scripts/https-preview.mjs",
+    "preview:https:lan": "HOST=0.0.0.0 node scripts/https-preview.mjs",
+    "test": "node --test src/test",
+    "test:watch": "node --test --watch src/test"
+  },
+  "dependencies": {
+    "dexie": "^4.0.10",
+    "dexie-react-hooks": "^1.1.7",
+    "lucide-react": "^0.468.0",
+    "papaparse": "^5.4.1",
+    "pdfjs-dist": "^4.9.155",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0",
+    "recharts": "^2.15.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "vite": "^6.0.3"
+  }
+}

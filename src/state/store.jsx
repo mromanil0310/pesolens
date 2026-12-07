@@ -1,0 +1,83 @@
+import { createContext, useContext, useState, useCallback } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, getMeta } from '../db/db.js'
+
+// ---- Live data hooks (reactive — update automatically on any DB change) ----
+
+export function useAccounts() {
+  return useLiveQuery(() => db.accounts.toArray(), [], null)
+}
+
+export function useTransactions() {
+  return useLiveQuery(() => db.transactions.orderBy('date').reverse().toArray(), [], null)
+}
+
+export function useCategories() {
+  return useLiveQuery(() => db.categories.toArray(), [], null)
+}
+
+export function useBudgets() {
+  return useLiveQuery(() => db.budgets.toArray(), [], null)
+}
+
+export function useSubscriptions() {
+  return useLiveQuery(() => db.subscriptions.toArray(), [], null)
+}
+
+export function useRules() {
+  return useLiveQuery(() => db.rules.toArray(), [], null)
+}
+
+export function useImportBatches() {
+  return useLiveQuery(() => db.importBatches.orderBy('importedAt').reverse().toArray(), [], null)
+}
+
+export function useMeta(key, fallback = null) {
+  return useLiveQuery(() => getMeta(key, fallback), [key], fallback)
+}
+
+// ---- Category colors (stable per category name) ----
+
+const CHART_VARS = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6', '--chart-7', '--chart-8']
+// Hex equivalents of the --chart-* CSS variables, for libraries (Recharts) that
+// render colors into SVG where CSS variables are less reliable.
+export const CHART_HEX = ['#16a394', '#1d4e7a', '#e0a52b', '#c0607a', '#5b8a72', '#8a6bb0', '#d07a45', '#4a9bc2']
+
+function hashIndex(name) {
+  let h = 0
+  const s = String(name || '')
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return h % CHART_VARS.length
+}
+
+export function categoryColor(name) {
+  return `var(${CHART_VARS[hashIndex(name)]})`
+}
+
+export function categoryHex(name) {
+  return CHART_HEX[hashIndex(name)]
+}
+
+// ---- Toast notifications ----
+
+const ToastCtx = createContext({ push: () => {} })
+export const useToast = () => useContext(ToastCtx)
+
+export function ToastProvider({ children }) {
+  const [toasts, setToasts] = useState([])
+  const push = useCallback((message, tone = 'default', ms = 3200) => {
+    const id = Math.random().toString(36).slice(2)
+    setToasts((t) => [...t, { id, message, tone }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms)
+  }, [])
+  return (
+    <ToastCtx.Provider value={{ push }}>
+      {children}
+      <div className="toast-stack" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.tone}`}>{t.message}</div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  )
+}

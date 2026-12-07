@@ -1,0 +1,139 @@
+// subscriptions.js — detect recurring payments from transaction history.
+// A recurring payment shows up as several money-out transactions with a similar
+// merchant/description, similar amount, at a regular interval. Detected items
+// are only SUGGESTIONS until the user confirms them, so we avoid flagging every
+// repeated merchant (e.g. daily coffee) as a subscription.
+
+import { daysBetween, addMonths } from './format.js'
+
+/** Reduce a description to a stable merchant key for grouping. */
+export function merchantKey(description) {
+  return String(description || '')
+    .toLowerCase()
+    .replace(/ref(erence)?\s*(no\.?|#)?\s*\S+/gi, ' ') // drop reference codes
+    .split(/\s+/)
+    // Keep only alphabetic words: tokens containing a digit (card masks, ref
+    // numbers, amounts) and single stray characters are noise for grouping.
+    .filter((w) => w && !/\d/.test(w) && w.replace(/[^a-z]/g, '').length > 1)
+    .map((w) => w.replace(/[^a-z]/g, ''))
+    .filter(Boolean)
+    .slice(0, 3) // first few words usually identify the merchant
+    .join(' ')
+    .trim()
+}
+
+const DAY = 1
+
+function classifyInterval(avgDays) {
+  if (avgDays >= 6 && avgDays <= 8) return { frequency: 'weekly', period: 7 }
+  if (avgDays >= 13 && avgDays <= 16) return { frequency: 'biweekly', period: 14 }
+  if (avgDays >= 27 && avgDays <= 34) return { frequency: 'monthly', period: 30 }
+  if (avgDays >= 350 && avgDays <= 380) return { frequency: 'annual', period: 365 }
+  return null
+}
+
+/**
+ * Detect recurring payments.
+ * @param {Array} txns transactions (money-out expected; we filter to amount<0)
+ * @returns {Array} suggestions: {name, merchantKey, amount, frequency, nextDate, count, accountId, category, lastDate}
+ */
+export function detectSubscriptions(txns) {
+  const expenses = txns.filter((t) => t.amount < 0 && t.type !== 'transfer')
+  const groups = new Map()
+  for (const t of expenses) {
+    const key = merchantKey(t.originalDescription || t.description)
+    if (!key || key.length < 3) continue
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(t)
+  }
+
+  const suggestions = []
+  for (const [key, list] of groups) {
+    if (list.length < 2) continue
+    const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date))
+
+    // Group by similar amount (within 10%). A real subscription charges a
+    // consistent amount; variable spending at the same merchant does not.
+    const byAmount = clusterByAmount(sorted)
+    for (const cluster of byAmount) {
+      if (cluster.length < 3) continue // need at least 3 to call it recurring
+      const gaps = []
+      for (let i = 1; i < cluster.length; i++) {
+        gaps.push(daysBetween(cluster[i - 1].date, cluster[i].date))
+      }
+      const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length
+      // Reject irregular intervals (high variance relative to mean).
+      const variance = gaps.reduce((a, g) => a + (g - avg) ** 2, 0) / gaps.length
+      const stddev = Math.sqrt(variance)
+      if (avg > 0 && stddev / avg > 0.4) continue
+
+      const cls = classifyInterval(avg)
+      if (!cls) continue
+
+      const last = cluster[cluster.length - 1]
+      const amount = Math.round(
+        cluster.reduce((a, t) => a + Math.abs(t.amount), 0) / cluster.length
+      )
+      suggestions.push({
+        name: titleCase(last.merchant || last.originalDescription || last.description || key),
+        merchantKey: key,
+        amount, // positive centavos per charge
+        frequency: cls.frequency,
+        nextDate: estimateNext(last.date, cls),
+        count: cluster.length,
+        accountId: last.accountId,
+        category: last.category,
+        lastDate: last.date,
+      })
+    }
+  }
+  return suggestions.sort((a, b) => b.amount - a.amount)
+}
+
+function clusterByAmount(list) {
+  const clusters = []
+  for (const t of list) {
+    const amt = Math.abs(t.amount)
+    let placed = false
+    for (const c of clusters) {
+      const ref = Math.abs(c[0].amount)
+      if (ref > 0 && Math.abs(amt - ref) / ref <= 0.1) {
+        c.push(t)
+        placed = true
+        break
+      }
+    }
+    if (!placed) clusters.push([t])
+  }
+  return clusters
+}
+
+function estimateNext(lastDate, cls) {
+  if (cls.frequency === 'monthly') return addMonths(lastDate.slice(0, 7), 1) + lastDate.slice(7)
+  if (cls.frequency === 'annual') {
+    const [y, m, d] = lastDate.split('-')
+    return `${Number(y) + 1}-${m}-${d}`
+  }
+  const d = new Date(lastDate + 'T00:00:00')
+  d.setDate(d.getDate() + cls.period)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Annualized cost of a subscription in centavos. */
+export function annualizedCost(amount, frequency) {
+  switch (frequency) {
+    case 'weekly': return amount * 52
+    case 'biweekly': return amount * 26
+    case 'monthly': return amount * 12
+    case 'annual': return amount
+    default: return amount * 12
+  }
+}
+
+function titleCase(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim()
+    .slice(0, 40)
+}

@@ -1,0 +1,142 @@
+import { useState, useMemo } from 'react'
+import { Plus, Target, Trash2, Pencil, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { db } from '../db/db.js'
+import { useTransactions, useCategories, useBudgets, useToast, categoryColor } from '../state/store.jsx'
+import { inMonth, spendingByCategory } from '../lib/analytics.js'
+import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
+import { currentMonthKey, formatMonth } from '../lib/format.js'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Progress, CatDot } from '../components/ui.jsx'
+
+export default function Budgets() {
+  const txns = useTransactions()
+  const categories = useCategories()
+  const budgets = useBudgets()
+  const toast = useToast()
+  const [editing, setEditing] = useState(null)
+
+  const month = currentMonthKey()
+  const spentByCat = useMemo(() => {
+    const map = new Map()
+    if (txns) spendingByCategory(inMonth(txns, month)).forEach((r) => map.set(r.category, r.amount))
+    return map
+  }, [txns, month])
+
+  if (txns === null || categories === null || budgets === null) return <Spinner />
+
+  const rows = budgets.map((b) => {
+    const spent = spentByCat.get(b.category) || 0
+    const pct = b.limit > 0 ? Math.round((spent / b.limit) * 100) : 0
+    return { ...b, spent, remaining: b.limit - spent, pct }
+  }).sort((a, b) => b.pct - a.pct)
+
+  const totalBudget = rows.reduce((s, r) => s + r.limit, 0)
+  const totalSpent = rows.reduce((s, r) => s + r.spent, 0)
+  const overCount = rows.filter((r) => r.spent > r.limit).length
+  const usedCats = new Set(budgets.map((b) => b.category))
+  const expenseCats = categories.filter((c) => c.kind === 'expense' && !usedCats.has(c.name))
+
+  return (
+    <>
+      <div className="page-head row between wrap">
+        <div><h1>Budgets</h1><p>Set monthly spending limits and track them — {formatMonth(month)}.</p></div>
+        <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Set a budget</Button>
+      </div>
+
+      {budgets.length === 0 ? (
+        <Card><EmptyState icon={<Target size={26} />} title="No budgets yet"
+          action={<Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Set your first budget</Button>}>
+          Pick a category — like Food or Transportation — and set a monthly limit. PesoLens will track your actual spending against it.
+        </EmptyState></Card>
+      ) : (
+        <>
+          <div className="grid cols-3 mb">
+            <div className="card stat"><span className="label">Total budgeted</span><span className="value">{formatPeso(totalBudget)}</span></div>
+            <div className="card stat"><span className="label">Spent so far</span><span className="value">{formatPeso(totalSpent)}</span></div>
+            <div className="card stat"><span className="label">Over budget</span><span className="value" style={{ color: overCount ? 'var(--danger)' : 'var(--good)' }}>{overCount} categor{overCount === 1 ? 'y' : 'ies'}</span></div>
+          </div>
+
+          <div className="grid cols-2">
+            {rows.map((r) => {
+              const over = r.spent > r.limit
+              const near = !over && r.pct >= 80
+              return (
+                <Card key={r.id}>
+                  <div className="row between">
+                    <span className="row" style={{ gap: 8, fontWeight: 650 }}><CatDot color={categoryColor(r.category)} />{r.category}</span>
+                    <div className="row" style={{ gap: 2 }}>
+                      <button className="icon-btn" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
+                    </div>
+                  </div>
+                  <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
+                    <span className="value sm" style={{ fontSize: 19, fontWeight: 700 }}>{formatPeso(r.spent)}</span>
+                    <span className="small muted">of {formatPeso(r.limit)}</span>
+                  </div>
+                  <div className="mt-sm"><Progress value={r.spent} max={r.limit} /></div>
+                  <div className="row between mt-sm small">
+                    <span className={over ? '' : 'muted'} style={{ color: over ? 'var(--danger)' : near ? 'var(--warn)' : undefined, fontWeight: over || near ? 600 : 400 }}>
+                      {over ? <><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Over by {formatPeso(r.spent - r.limit)}</>
+                        : near ? `${r.pct}% used — getting close`
+                        : <><CheckCircle2 size={13} style={{ verticalAlign: -2, color: 'var(--good)' }} /> {formatPeso(r.remaining)} left</>}
+                    </span>
+                    <span className="muted">{r.pct}%</span>
+                  </div>
+                </Card>
+              )
+            })}
+          </div>
+          <p className="small muted mt">Spending shown is for {formatMonth(month)} and excludes transfers between your own accounts.</p>
+        </>
+      )}
+
+      {editing && (
+        <BudgetModal budget={editing === 'new' ? null : editing} availableCats={expenseCats}
+          allCats={categories.filter((c) => c.kind === 'expense')}
+          onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); toast.push(m, 'good') }} />
+      )}
+    </>
+  )
+}
+
+function BudgetModal({ budget, availableCats, allCats, onClose, onSaved }) {
+  const toast = useToast()
+  const [category, setCategory] = useState(budget?.category || availableCats[0]?.name || '')
+  const [limit, setLimit] = useState(budget ? String(toPesos(budget.limit)) : '')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  async function save() {
+    const cents = toCentavos(limit)
+    if (!category) return toast.push('Pick a category.', 'warn')
+    if (cents <= 0) return toast.push('Enter a monthly limit.', 'warn')
+    if (budget) {
+      await db.budgets.update(budget.id, { category, limit: cents })
+      onSaved('Budget updated.')
+    } else {
+      const existing = await db.budgets.where('category').equals(category).first()
+      if (existing) { await db.budgets.update(existing.id, { limit: cents }) }
+      else await db.budgets.add({ category, limit: cents, createdAt: Date.now() })
+      onSaved('Budget set.')
+    }
+  }
+  async function remove() { await db.budgets.delete(budget.id); onSaved('Budget removed.') }
+
+  return (
+    <Modal title={budget ? 'Edit budget' : 'Set a budget'} onClose={onClose}
+      footer={<>
+        {budget && (confirmDelete
+          ? <Button variant="danger" onClick={remove}><Trash2 size={16} /> Confirm</Button>
+          : <Button variant="danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete</Button>)}
+        <span className="spacer" />
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="primary" onClick={save}>Save</Button>
+      </>}>
+      <Field label="Category">
+        <select value={category} onChange={(e) => setCategory(e.target.value)} disabled={!!budget}>
+          {(budget ? allCats : availableCats).map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+        </select>
+      </Field>
+      <Field label="Monthly limit (₱)" hint="PesoLens warns you as you approach and exceed this amount.">
+        <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="e.g. 8000" autoFocus />
+      </Field>
+    </Modal>
+  )
+}

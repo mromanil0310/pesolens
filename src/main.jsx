@@ -1,0 +1,39 @@
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import { HashRouter } from 'react-router-dom'
+import App from './App.jsx'
+import { ToastProvider } from './state/store.jsx'
+import { db, getMeta, setMeta } from './db/db.js'
+import { defaultCategories } from './lib/categories.js'
+import './styles/global.css'
+
+// One-time bootstrap: make sure the default categories exist. Runs before the
+// app renders so pages can rely on categories being present.
+async function bootstrap() {
+  const count = await db.categories.count()
+  if (count === 0) {
+    await db.categories.bulkAdd(defaultCategories())
+  }
+  const installed = await getMeta('installedAt')
+  if (!installed) await setMeta('installedAt', new Date().toISOString())
+}
+
+bootstrap().finally(() => {
+  ReactDOM.createRoot(document.getElementById('root')).render(
+    <React.StrictMode>
+      <HashRouter>
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </HashRouter>
+    </React.StrictMode>
+  )
+})
+
+// Register the offline service worker in production builds only (skipped in dev
+// so Vite's hot reload is never served a stale cache).
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
+  })
+}
