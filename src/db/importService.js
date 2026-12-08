@@ -5,6 +5,35 @@ import { db, dedupeHash } from './db.js'
 import { suggestCategory, looksLikeTransfer, deriveType } from '../lib/categorize.js'
 
 /**
+ * Build one prepared import record from a normalized draft row. PURE (no db).
+ *
+ * Transfer handling (QA-DEF-0001): a transfer-like description is only a HINT.
+ * We never set `type: 'transfer'` or the `Internal Transfer` category here,
+ * because that would exclude the row from income/expense totals before the user
+ * has confirmed a matched pair. Per the project rule, ambiguous transfers are
+ * only suggested — the user confirms them later via transfer reconciliation,
+ * which is what actually sets the transfer type and links the pair. The row
+ * stays an ordinary income/expense (and counts in totals) until then.
+ *
+ * @param {object} d normalized draft (date, description, amount, valid, …)
+ * @param {{rules:Array, hash:string, duplicate:boolean}} ctx
+ */
+export function buildImportRecord(d, { rules = [], hash, duplicate = false }) {
+  const transferHint = looksLikeTransfer(d.description)
+  const { category, source } = suggestCategory(d, rules)
+  return {
+    ...d,
+    dedupeHash: hash,
+    duplicate,
+    category,
+    categorySource: source,
+    transferHint, // UI may suggest reconciling this after import; not applied yet
+    type: deriveType({ amount: d.amount, category, isTransfer: false }),
+    needsReview: transferHint || category === 'Uncategorized' || !d.valid,
+  }
+}
+
+/**
  * Given normalized draft rows, prepare transaction records: attach a dedupe
  * hash, a suggested category, and a derived type. Also flag which drafts are
  * duplicates of records already in the database.
@@ -18,22 +47,9 @@ export async function prepareImport(drafts, accountId) {
 
   return drafts.map((d) => {
     const hash = dedupeHash({ accountId, date: d.date, amount: d.amount, description: d.description })
-    const dupInDb = existingHashes.has(hash)
-    const dupInBatch = batchHashes.has(hash)
+    const duplicate = existingHashes.has(hash) || batchHashes.has(hash)
     batchHashes.add(hash)
-
-    const isTransfer = looksLikeTransfer(d.description)
-    const { category, source } = suggestCategory(d, rules)
-    const finalCategory = isTransfer ? 'Internal Transfer' : category
-    return {
-      ...d,
-      dedupeHash: hash,
-      duplicate: dupInDb || dupInBatch,
-      category: finalCategory,
-      categorySource: isTransfer ? 'transfer-hint' : source,
-      type: deriveType({ amount: d.amount, category: finalCategory, isTransfer }),
-      needsReview: finalCategory === 'Uncategorized' || !d.valid,
-    }
+    return buildImportRecord(d, { rules, hash, duplicate })
   })
 }
 

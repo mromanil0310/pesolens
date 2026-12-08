@@ -76,10 +76,28 @@ export async function readBackup(text, password) {
   }
 
   if (payload.magic !== MAGIC) throw new Error('Backup contents are not recognized.')
-  // Verify integrity.
+
+  // Validate structure BEFORE the caller is allowed to run a destructive restore.
+  // A file with the right magic value but a missing checksum or incomplete tables
+  // must be rejected, never partially applied (it would clear existing tables).
+  if (payload.formatVersion !== FORMAT_VERSION) {
+    throw new Error(`Unsupported backup version. This app reads version ${FORMAT_VERSION}.`)
+  }
+  if (!payload.data || typeof payload.data !== 'object' || Array.isArray(payload.data)) {
+    throw new Error('This backup is missing its data and cannot be restored.')
+  }
+  for (const t of TABLES) {
+    if (!Array.isArray(payload.data[t])) {
+      throw new Error('This backup is incomplete or corrupted and cannot be restored.')
+    }
+  }
+  // Integrity: a checksum is now REQUIRED (every backup this app writes has one).
   const expected = payload.checksum
+  if (!expected) {
+    throw new Error('This backup has no integrity checksum and cannot be verified.')
+  }
   const actual = checksum(JSON.stringify(payload.data))
-  if (expected && expected !== actual) {
+  if (expected !== actual) {
     throw new Error('Backup failed its integrity check — it may be corrupted.')
   }
   return payload

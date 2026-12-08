@@ -1,5 +1,21 @@
 import { describe, it, expect } from '../testkit/expect.js'
-import { detectSubscriptions, annualizedCost, merchantKey } from '../lib/subscriptions.js'
+import { detectSubscriptions, annualizedCost, merchantKey, estimateNext } from '../lib/subscriptions.js'
+
+describe('estimateNext — next payment date (QA-DEF-0004)', () => {
+  it('weekly/biweekly add exact days (no Asia/Manila off-by-one)', () => {
+    expect(estimateNext('2026-12-01', { frequency: 'weekly', period: 7 })).toBe('2026-12-08')
+    expect(estimateNext('2026-12-01', { frequency: 'biweekly', period: 14 })).toBe('2026-12-15')
+  })
+  it('monthly clamps to the last valid day, never Feb 31', () => {
+    expect(estimateNext('2026-01-31', { frequency: 'monthly', period: 30 })).toBe('2026-02-28')
+    expect(estimateNext('2024-01-31', { frequency: 'monthly', period: 30 })).toBe('2024-02-29')
+    expect(estimateNext('2026-03-15', { frequency: 'monthly', period: 30 })).toBe('2026-04-15')
+  })
+  it('annual clamps leap day in non-leap years', () => {
+    expect(estimateNext('2024-02-29', { frequency: 'annual', period: 365 })).toBe('2025-02-28')
+    expect(estimateNext('2026-07-01', { frequency: 'annual', period: 365 })).toBe('2027-07-01')
+  })
+})
 
 describe('subscriptions — recurring detection', () => {
   it('detects a monthly charge seen 3+ times at a steady amount', () => {

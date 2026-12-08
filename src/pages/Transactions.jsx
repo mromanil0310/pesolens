@@ -3,6 +3,7 @@ import { Plus, Search, ReceiptText, Pencil, Trash2, Check, Filter, X, ArrowLeftR
 import TransferReconcile from '../components/TransferReconcile.jsx'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { db, dedupeHash } from '../db/db.js'
+import { unpairTransfer } from '../db/transferService.js'
 import { useAccounts, useTransactions, useCategories, useRules, useToast, categoryColor } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
@@ -221,7 +222,16 @@ function TxnModal({ txn, accounts, categories, onClose, onSaved }) {
         reviewed: 1, isSample: 0, createdAt: Date.now(),
       })
     } else {
-      await db.transactions.update(txn.id, { ...record, reviewed: 1 })
+      const update = { ...record, reviewed: 1 }
+      // If this transaction was part of a confirmed transfer and the user is
+      // changing it to a normal Money In/Out, break the pair: clear our own
+      // linkage and restore the partner(s) so neither side is left wrongly
+      // excluded from totals by a dangling transferGroupId (QA-DEF-0002).
+      if (!isTransfer && txn.transferGroupId) {
+        await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
+        update.transferGroupId = null
+      }
+      await db.transactions.update(txn.id, update)
     }
     // Optionally remember a rule for this merchant → category.
     if (makeRule && !isTransfer && desc.trim()) {
@@ -236,6 +246,9 @@ function TxnModal({ txn, accounts, categories, onClose, onSaved }) {
   }
 
   async function remove() {
+    // Deleting one side of a confirmed transfer must restore the other side to a
+    // normal income/expense, not leave it marked as a transfer (QA-DEF-0002).
+    if (txn.transferGroupId) await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
     await db.transactions.delete(txn.id)
     onSaved('Transaction deleted.')
   }

@@ -5,12 +5,10 @@
 /** Parse a user/string/number peso value into integer centavos. */
 export function toCentavos(value) {
   if (value === null || value === undefined || value === '') return 0
-  if (typeof value === 'number') {
-    return Math.round(value * 100)
-  }
-  // String: strip currency symbols, thousands separators, spaces, and
-  // parentheses (accounting notation for negatives).
-  let s = String(value).trim()
+  // Route numbers through the same string parser: String(1.005) === '1.005'
+  // (JS prints the shortest round-trip form), so decimal digits are read
+  // exactly instead of through binary float (Math.round(1.005*100) === 100).
+  let s = typeof value === 'number' ? String(value) : String(value).trim()
   if (!s) return 0
   let negative = false
   if (/^\(.*\)$/.test(s)) {
@@ -27,8 +25,29 @@ export function toCentavos(value) {
     s = s.slice(0, -1)
   }
   if (s === '' || isNaN(Number(s))) return 0
-  const centavos = Math.round(Number(s) * 100)
+  const centavos = decimalStringToCentavos(s)
   return negative ? -centavos : centavos
+}
+
+/**
+ * Convert a cleaned, non-negative decimal string (e.g. "1500.05") to integer
+ * centavos using integer/string arithmetic, so there is no binary-float drift.
+ * Values with more than two decimal places are rounded half-up on the third
+ * digit (e.g. "1.005" → 101, "1.004" → 100), with carry handled correctly.
+ */
+function decimalStringToCentavos(s) {
+  // Normalize scientific notation and any leftover oddities via Number first,
+  // but keep the exact decimal text when it is a plain decimal.
+  if (!/^\d*\.?\d*$/.test(s)) {
+    // Fallback for exotic but numeric forms (e.g. "1e3"): float is acceptable
+    // here because such forms don't occur for hand-typed/parsed peso cells.
+    return Math.round(Number(s) * 100)
+  }
+  const [intPart = '0', fracRaw = ''] = s.split('.')
+  const frac = (fracRaw + '000').slice(0, 3) // 2 kept + 1 for rounding
+  let centavos = (Number(intPart) || 0) * 100 + Number(frac.slice(0, 2))
+  if (Number(frac[2]) >= 5) centavos += 1
+  return centavos
 }
 
 /** Convert integer centavos back to a plain number of pesos (for charts/export). */

@@ -35,14 +35,22 @@ describe('account balances', () => {
 
 describe('backup — encryption, integrity & validation', () => {
   const MAGIC = 'PESOLENS-BACKUP'
-  const samplePayload = () => ({
-    magic: MAGIC,
-    formatVersion: 1,
-    app: 'PesoLens',
-    createdAt: '2026-03-01T00:00:00.000Z',
-    counts: { accounts: 1, transactions: 2 },
-    data: { accounts: [{ id: 1, name: 'BDO' }], transactions: [{ id: 1 }, { id: 2 }] },
-  })
+  // A complete, restorable backup carries an array for EVERY table, like the
+  // one dumpDatabase() actually writes.
+  const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta']
+  const samplePayload = () => {
+    const data = Object.fromEntries(TABLES.map((t) => [t, []]))
+    data.accounts = [{ id: 1, name: 'BDO' }]
+    data.transactions = [{ id: 1 }, { id: 2 }]
+    return {
+      magic: MAGIC,
+      formatVersion: 1,
+      app: 'PesoLens',
+      createdAt: '2026-03-01T00:00:00.000Z',
+      counts: { accounts: 1, transactions: 2 },
+      data,
+    }
+  }
 
   it('AES-GCM round-trips plaintext with the right password', async () => {
     const wrapper = await encrypt('hello peso', 's3cret')
@@ -85,6 +93,38 @@ describe('backup — encryption, integrity & validation', () => {
 
   it('rejects a file that is not a PesoLens backup', async () => {
     await expect(readBackup(JSON.stringify({ hello: 'world' }))).rejects.toThrow(/not a pesolens backup/i)
+  })
+
+  it('rejects a backup with no checksum before it can replace data (QA-DEF-0005)', async () => {
+    const p = samplePayload() // note: no checksum set
+    await expect(readBackup(JSON.stringify(p))).rejects.toThrow(/checksum/i)
+  })
+
+  it('rejects a backup missing an expected table (QA-DEF-0005)', async () => {
+    const p = samplePayload()
+    delete p.data.categories // incomplete structure
+    p.checksum = checksum(JSON.stringify(p.data))
+    await expect(readBackup(JSON.stringify(p))).rejects.toThrow(/incomplete or corrupted/i)
+  })
+
+  it('rejects a backup with a non-array table (QA-DEF-0005)', async () => {
+    const p = samplePayload()
+    p.data.rules = { not: 'an array' }
+    p.checksum = checksum(JSON.stringify(p.data))
+    await expect(readBackup(JSON.stringify(p))).rejects.toThrow(/incomplete or corrupted/i)
+  })
+
+  it('rejects a backup with an unsupported version (QA-DEF-0005)', async () => {
+    const p = samplePayload()
+    p.formatVersion = 999
+    p.checksum = checksum(JSON.stringify(p.data))
+    await expect(readBackup(JSON.stringify(p))).rejects.toThrow(/version/i)
+  })
+
+  it('rejects a backup with no data object (QA-DEF-0005)', async () => {
+    const p = samplePayload()
+    delete p.data
+    await expect(readBackup(JSON.stringify(p))).rejects.toThrow(/missing its data/i)
   })
 
   it('checksum is deterministic and sensitive to change', () => {

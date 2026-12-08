@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins } from 'lucide-react'
 import { db, createAccount, accountBalance, isLiability, ACCOUNT_TYPES } from '../db/db.js'
+import { unpairedFields } from '../db/transferService.js'
 import { useAccounts, useTransactions, useToast } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
@@ -133,10 +134,19 @@ function AccountModal({ account, onClose, onSaved }) {
   }
 
   async function remove() {
-    const count = await db.transactions.where('accountId').equals(account.id).count()
+    const owned = await db.transactions.where('accountId').equals(account.id).toArray()
+    const count = owned.length
+    // Transfers linking this account to another: the partner lives on a surviving
+    // account and must be unpaired, or it stays wrongly excluded from totals by a
+    // dangling transferGroupId once this account's side is gone (QA-DEF-0002).
+    const groupIds = [...new Set(owned.map((t) => t.transferGroupId).filter(Boolean))]
     await db.transaction('rw', db.accounts, db.transactions, async () => {
       await db.transactions.where('accountId').equals(account.id).delete()
       await db.accounts.delete(account.id)
+      for (const gid of groupIds) {
+        const partners = await db.transactions.where('transferGroupId').equals(gid).toArray()
+        for (const p of partners) await db.transactions.update(p.id, unpairedFields(p))
+      }
     })
     onSaved(`Account deleted${count ? ` with ${count} transaction${count === 1 ? '' : 's'}` : ''}.`)
   }

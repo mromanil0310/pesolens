@@ -21,6 +21,17 @@ describe('money — integer centavos, no float errors', () => {
     expect(toCentavos('500.00-')).toBe(-50000)
   })
 
+  it('rounds decimal-tie values exactly, with no float drift (QA-DEF-0007)', () => {
+    // Math.round(1.005 * 100) is 100 in binary float; string arithmetic gives 101.
+    expect(toCentavos(1.005)).toBe(101)
+    expect(toCentavos('1.005')).toBe(101)
+    expect(toCentavos('1.004')).toBe(100)
+    expect(toCentavos(2.675)).toBe(268) // the other classic float-tie case
+    expect(toCentavos('1.999')).toBe(200) // rounding carries into the peso
+    expect(toCentavos(-1.005)).toBe(-101)
+    expect(toCentavos('0.005')).toBe(1)
+  })
+
   it('returns 0 for blanks and junk', () => {
     expect(toCentavos('')).toBe(0)
     expect(toCentavos(null)).toBe(0)

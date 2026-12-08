@@ -1,9 +1,49 @@
 import { defineConfig } from 'vite'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
+
+// Inject the build's first-load JS/CSS bundle list into the hand-written service
+// worker so install precaches exactly what the first paint needs — closing the
+// "offline immediately after first load" gap (QA-DEF-0006). We precache only the
+// entry chunk and its STATIC import graph (plus their CSS), not lazy chunks like
+// pdf.js / SheetJS, which stay on stale-while-revalidate to keep install light.
+function precacheServiceWorker() {
+  let precache = []
+  return {
+    name: 'precache-sw',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const needed = new Set()
+      const add = (fileName) => {
+        const c = bundle[fileName]
+        if (!c || needed.has(fileName)) return
+        needed.add(fileName)
+        if (c.type === 'chunk') {
+          for (const css of c.viteMetadata?.importedCss || []) needed.add(css)
+          for (const imp of c.imports || []) add(imp) // static imports only
+        }
+      }
+      for (const c of Object.values(bundle)) {
+        if (c.type === 'chunk' && c.isEntry) add(c.fileName)
+      }
+      precache = [...needed].map((f) => './' + f)
+    },
+    closeBundle() {
+      const swPath = join(here, 'dist', 'sw.js')
+      if (!existsSync(swPath)) return
+      const hash = createHash('sha256').update(precache.join('|')).digest('hex').slice(0, 10)
+      let sw = readFileSync(swPath, 'utf8')
+      sw = sw
+        .replace("self.__BUILD_HASH__ = 'dev'", `self.__BUILD_HASH__ = '${hash}'`)
+        .replace('self.__PRECACHE_ASSETS__ = []', `self.__PRECACHE_ASSETS__ = ${JSON.stringify(precache)}`)
+      writeFileSync(swPath, sw)
+    },
+  }
+}
 
 // Local HTTPS for the dev server, only when the mkcert certs exist (see
 // docs/HTTPS_LOCAL.md). This keeps the service worker / installable-PWA features
@@ -34,6 +74,7 @@ const httpsCerts = existsSync(certFile) && existsSync(keyFile)
 // routing never needs server rewrites.
 export default defineConfig({
   base: './',
+  plugins: [precacheServiceWorker()],
   esbuild: {
     jsx: 'automatic',
   },

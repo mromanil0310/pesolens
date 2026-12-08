@@ -4,7 +4,7 @@
 // are only SUGGESTIONS until the user confirms them, so we avoid flagging every
 // repeated merchant (e.g. daily coffee) as a subscription.
 
-import { daysBetween, addMonths } from './format.js'
+import { daysBetween, addDaysISO, addMonthsISO, addYearsISO } from './format.js'
 
 /** Reduce a description to a stable merchant key for grouping. */
 export function merchantKey(description) {
@@ -108,15 +108,13 @@ function clusterByAmount(list) {
   return clusters
 }
 
-function estimateNext(lastDate, cls) {
-  if (cls.frequency === 'monthly') return addMonths(lastDate.slice(0, 7), 1) + lastDate.slice(7)
-  if (cls.frequency === 'annual') {
-    const [y, m, d] = lastDate.split('-')
-    return `${Number(y) + 1}-${m}-${d}`
-  }
-  const d = new Date(lastDate + 'T00:00:00')
-  d.setDate(d.getDate() + cls.period)
-  return d.toISOString().slice(0, 10)
+export function estimateNext(lastDate, cls) {
+  // All arithmetic is UTC date-only (see format.js) so a Philippine-time (UTC+8)
+  // local midnight never rolls the result back a day, and month/leap-year
+  // overflow is clamped to the last valid day instead of producing 2026-02-31.
+  if (cls.frequency === 'monthly') return addMonthsISO(lastDate, 1)
+  if (cls.frequency === 'annual') return addYearsISO(lastDate, 1)
+  return addDaysISO(lastDate, cls.period) // weekly / biweekly
 }
 
 /** Annualized cost of a subscription in centavos. */
