@@ -45,7 +45,7 @@ self.addEventListener('fetch', (event) => {
   // App navigations → network first, fall back to cached shell (offline).
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request)  // network-guard-allow: same-origin cache-then-network for the app's own assets
         .then((res) => {
           caches.open(CACHE_VERSION).then((c) => c.put(APP_SHELL, res.clone())).catch(() => {})
           return res
@@ -58,7 +58,7 @@ self.addEventListener('fetch', (event) => {
   // Static assets → stale-while-revalidate.
   event.respondWith(
     caches.match(request).then((cached) => {
-      const network = fetch(request)
+      const network = fetch(request)  // network-guard-allow: same-origin cache-then-network for the app's own assets
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone()

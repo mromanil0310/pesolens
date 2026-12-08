@@ -5,6 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0f2b46" />
     <meta name="description" content="PesoLens — a privacy-first personal finance organizer for Filipinos. Your data stays on your device." />
+    <!--
+      Privacy as a browser-enforced control, not just a convention: connect-src 'self'
+      means the browser itself refuses any fetch/XHR/WebSocket/sendBeacon to anywhere
+      but this origin — an accidental analytics import, a stray OCR-cloud call, or a
+      compromised dependency can't phone home even if it tries. See
+      src/test/network-guard.test.js and scripts/scan-bundle.mjs for the matching
+      source- and bundle-level checks.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
+    <!--
+      frame-ancestors is deliberately omitted above: the CSP spec ignores it when
+      delivered via <meta> (Chrome logs a console warning every load) and GitHub
+      Pages gives us no way to send it as an HTTP header instead. Clickjacking
+      protection for the hosted app is out of scope for a meta-only CSP.
+    -->
     <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
