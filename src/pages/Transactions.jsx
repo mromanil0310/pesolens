@@ -3,7 +3,7 @@ import { Plus, Search, ReceiptText, Pencil, Trash2, Check, Filter, X, ArrowLeftR
 import TransferReconcile from '../components/TransferReconcile.jsx'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { db, dedupeHash } from '../db/db.js'
-import { unpairTransfer } from '../db/transferService.js'
+import { unpairTransfer, transferLegs, isManualTransferGroup, MANUAL_TRANSFER_PREFIX } from '../db/transferService.js'
 import { useAccounts, useTransactions, useCategories, useRules, useToast, categoryColor } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
@@ -177,6 +177,7 @@ export default function Transactions() {
           txn={editing === 'new' ? null : editing}
           accounts={accounts}
           categories={categories || []}
+          txns={txns || []}
           onClose={() => setEditing(null)}
           onSaved={(msg) => { setEditing(null); toast.push(msg, 'good') }}
         />
@@ -185,10 +186,30 @@ export default function Transactions() {
   )
 }
 
-function TxnModal({ txn, accounts, categories, onClose, onSaved }) {
+// A manually-entered transfer is a PAIR of linked transactions (one per
+// account). When editing one leg, find its sibling from the already-loaded
+// transaction list rather than a separate query.
+function findSibling(txn, txns) {
+  if (!txn?.transferGroupId) return null
+  return (txns || []).find((t) => t.transferGroupId === txn.transferGroupId && t.id !== txn.id) || null
+}
+
+// Sensible starting From/To accounts for the transfer fields, whether we're
+// adding a brand-new transfer, editing one side of an existing pair, or
+// completing a legacy single-leg transfer that predates this fix.
+function initialTransferAccounts(txn, sibling, accounts) {
+  const fallbackTo = accounts.find((a) => a.id !== accounts[0]?.id)?.id ?? accounts[0]?.id
+  if (!txn) return { from: accounts[0]?.id, to: fallbackTo }
+  const thisIsOut = (txn.amount || 0) < 0
+  const otherId = sibling ? sibling.accountId : (accounts.find((a) => a.id !== txn.accountId)?.id ?? txn.accountId)
+  return thisIsOut ? { from: txn.accountId, to: otherId } : { from: otherId, to: txn.accountId }
+}
+
+function TxnModal({ txn, accounts, categories, txns, onClose, onSaved }) {
   const toast = useToast()
   const rules = useRules()
   const isNew = !txn
+  const sibling = useMemo(() => findSibling(txn, txns), [txn, txns])
   const [date, setDate] = useState(txn?.date || todayISO())
   const [desc, setDesc] = useState(txn?.description || '')
   const [accountId, setAccountId] = useState(txn?.accountId || accounts[0]?.id)
@@ -198,18 +219,53 @@ function TxnModal({ txn, accounts, categories, onClose, onSaved }) {
   const [notes, setNotes] = useState(txn?.notes || '')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [makeRule, setMakeRule] = useState(false)
+  const initTransfer = useMemo(() => initialTransferAccounts(txn, sibling, accounts), []) // seed once
+  const [fromAccountId, setFromAccountId] = useState(initTransfer.from)
+  const [toAccountId, setToAccountId] = useState(initTransfer.to)
 
   const incomeCats = categories.filter((c) => c.kind === 'income')
   const expenseCats = categories.filter((c) => c.kind === 'expense')
+  const canTransfer = accounts.length >= 2
 
   async function save() {
     const cents = toCentavos(amount)
     if (!date) return toast.push('Please pick a date.', 'warn')
     if (cents === 0) return toast.push('Please enter an amount.', 'warn')
-    const signed = direction === 'out' ? -Math.abs(cents) : Math.abs(cents)
     const isTransfer = direction === 'transfer'
-    const finalCategory = isTransfer ? 'Internal Transfer' : category
-    const type = deriveType({ amount: signed, category: finalCategory, isTransfer })
+
+    if (isTransfer) {
+      if (!canTransfer) return toast.push('Add another account first — a transfer needs two.', 'warn')
+      if (Number(fromAccountId) === Number(toAccountId)) return toast.push('Pick two different accounts for the transfer.', 'warn')
+      // A Fund Transfer moves money between two of the user's OWN accounts: it
+      // must create/update BOTH legs — money out of "From", money in to "To" —
+      // so each account's balance reflects the move, not just one side of it.
+      const groupId = txn?.transferGroupId || `${MANUAL_TRANSFER_PREFIX}${Date.now()}`
+      const { out, in: inLeg } = transferLegs({
+        groupId, date, description: desc.trim(), notes: notes.trim(),
+        amountCentavos: cents, fromAccountId, toAccountId,
+      })
+      const asNewRow = (leg) => ({
+        ...leg, originalDescription: leg.description, originalAmount: leg.amount, merchant: '',
+        currency: 'PHP', reference: '', importSource: 'Manual', importBatchId: null, isSample: 0, createdAt: Date.now(),
+        dedupeHash: dedupeHash({ accountId: leg.accountId, date, amount: leg.amount, description: leg.description }),
+      })
+      await db.transaction('rw', db.transactions, async () => {
+        if (isNew) {
+          await db.transactions.add(asNewRow(out))
+          await db.transactions.add(asNewRow(inLeg))
+        } else {
+          await db.transactions.update(txn.id, out)
+          if (sibling) await db.transactions.update(sibling.id, inLeg)
+          else await db.transactions.add(asNewRow(inLeg))
+        }
+      })
+      onSaved(isNew ? 'Transfer added — both accounts updated.' : 'Transfer updated.')
+      return
+    }
+
+    const signed = direction === 'out' ? -Math.abs(cents) : Math.abs(cents)
+    const finalCategory = category
+    const type = deriveType({ amount: signed, category: finalCategory, isTransfer: false })
     const record = {
       date, postingDate: date, description: desc.trim() || '(no description)',
       amount: signed, category: finalCategory, type, notes: notes.trim(), accountId: Number(accountId),
@@ -227,14 +283,14 @@ function TxnModal({ txn, accounts, categories, onClose, onSaved }) {
       // changing it to a normal Money In/Out, break the pair: clear our own
       // linkage and restore the partner(s) so neither side is left wrongly
       // excluded from totals by a dangling transferGroupId (QA-DEF-0002).
-      if (!isTransfer && txn.transferGroupId) {
+      if (txn.transferGroupId) {
         await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
         update.transferGroupId = null
       }
       await db.transactions.update(txn.id, update)
     }
     // Optionally remember a rule for this merchant → category.
-    if (makeRule && !isTransfer && desc.trim()) {
+    if (makeRule && desc.trim()) {
       const key = desc.trim().toLowerCase().split(/\s{2,}|-/)[0].trim().slice(0, 30)
       if (key.length >= 3) {
         const existing = (rules || []).find((r) => r.match === key)
@@ -246,9 +302,19 @@ function TxnModal({ txn, accounts, categories, onClose, onSaved }) {
   }
 
   async function remove() {
-    // Deleting one side of a confirmed transfer must restore the other side to a
-    // normal income/expense, not leave it marked as a transfer (QA-DEF-0002).
-    if (txn.transferGroupId) await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
+    if (txn.transferGroupId) {
+      if (isManualTransferGroup(txn.transferGroupId)) {
+        // A manual transfer is one movement of money between two of the user's
+        // own accounts — deleting it removes both legs together, not just one.
+        await db.transactions.where('transferGroupId').equals(txn.transferGroupId).delete()
+        onSaved('Transfer deleted.')
+        return
+      }
+      // A reconciled pair's legs each have real, independent import history —
+      // deleting one must restore the other to a normal income/expense rather
+      // than leaving it wrongly excluded from totals (QA-DEF-0002).
+      await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
+    }
     await db.transactions.delete(txn.id)
     onSaved('Transaction deleted.')
   }
@@ -273,27 +339,39 @@ function TxnModal({ txn, accounts, categories, onClose, onSaved }) {
       }>
       <div className="chips mb">
         {[['out', 'Money Out'], ['in', 'Money In'], ['transfer', 'Transfer']].map(([v, l]) => (
-          <button key={v} className={`chip ${direction === v ? 'active' : ''}`} onClick={() => setDirection(v)}>{l}</button>
+          <button key={v} className={`chip ${direction === v ? 'active' : ''}`}
+            disabled={v === 'transfer' && !canTransfer}
+            title={v === 'transfer' && !canTransfer ? 'Add another account first — a transfer needs two.' : undefined}
+            onClick={() => setDirection(v)}>{l}</button>
         ))}
       </div>
       <div className="inline-fields">
         <Field label="Date" id="t-date"><input id="t-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Field label="Amount (₱)" id="t-amt"><input id="t-amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" autoFocus /></Field>
       </div>
-      <Field label="Description" id="t-desc"><input id="t-desc" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="e.g. SM Supermarket groceries" /></Field>
-      <div className="inline-fields">
-        <Field label="Account"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select></Field>
-        {direction !== 'transfer' && (
+      <Field label="Description" id="t-desc"><input id="t-desc" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={direction === 'transfer' ? 'e.g. Pay off credit card' : 'e.g. SM Supermarket groceries'} /></Field>
+      {direction === 'transfer' ? (
+        <div className="inline-fields">
+          <Field label="From account (money out)"><select value={fromAccountId} onChange={(e) => setFromAccountId(e.target.value)}>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select></Field>
+          <Field label="To account (money in)"><select value={toAccountId} onChange={(e) => setToAccountId(e.target.value)}>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select></Field>
+        </div>
+      ) : (
+        <div className="inline-fields">
+          <Field label="Account"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select></Field>
           <Field label="Category"><select value={category} onChange={(e) => setCategory(e.target.value)}>
             <optgroup label={direction === 'in' ? 'Income' : 'Expenses'}>
               {(direction === 'in' ? incomeCats : expenseCats).map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
             </optgroup>
             <option value="Uncategorized">Uncategorized</option>
           </select></Field>
-        )}
-      </div>
+        </div>
+      )}
       <Field label="Notes (optional)" id="t-notes"><textarea id="t-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       {direction !== 'transfer' && desc.trim() && (
         <label className="row small" style={{ gap: 8, cursor: 'pointer' }}>

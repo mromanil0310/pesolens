@@ -10,6 +10,44 @@
 
 import { db } from './db.js'
 
+// A manually-entered "Fund Transfer" (Transactions → Add transaction → Transfer)
+// always creates BOTH legs itself — unlike a reconciled transfer (TransferReconcile.jsx),
+// whose two legs already existed as independently-imported transactions. This
+// prefix tells the two apart so deleting a manual transfer removes both legs
+// together (one movement of money), while deleting a reconciled leg only
+// unpairs the other side back to a normal income/expense (its history is real
+// and independent of this one).
+export const MANUAL_TRANSFER_PREFIX = 'TG-manual-'
+
+export function isManualTransferGroup(groupId) {
+  return typeof groupId === 'string' && groupId.startsWith(MANUAL_TRANSFER_PREFIX)
+}
+
+/**
+ * PURE: build the two linked legs of a manual account-to-account transfer —
+ * money OUT of `fromAccountId`, money IN to `toAccountId`, equal in magnitude,
+ * sharing `groupId` — so a transfer moves money between the two accounts
+ * instead of only ever touching one. Returns plain field objects; the caller
+ * decides whether to insert them as new rows or apply them to existing ones.
+ */
+export function transferLegs({ groupId, date, description, notes, amountCentavos, fromAccountId, toAccountId }) {
+  const shared = {
+    date,
+    postingDate: date,
+    description: description || 'Account transfer',
+    notes: notes || '',
+    category: 'Internal Transfer',
+    type: 'transfer',
+    transferGroupId: groupId,
+    reviewed: 1,
+  }
+  const magnitude = Math.abs(amountCentavos)
+  return {
+    out: { ...shared, accountId: Number(fromAccountId), amount: -magnitude },
+    in: { ...shared, accountId: Number(toAccountId), amount: magnitude },
+  }
+}
+
 /**
  * PURE: the field changes that turn a surviving transfer member back into a
  * normal income/expense. Keeps a user-chosen category, but replaces the
