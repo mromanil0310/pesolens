@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { generateUid } from '../lib/identity.js'
 
 // PesoLens local database. Everything lives in the browser's IndexedDB on the
 // user's own device. No data ever leaves the device unless the user explicitly
@@ -9,27 +10,82 @@ import Dexie from 'dexie'
 //   negative  = money OUT (expense / transfer-out)
 // `type` is one of 'income' | 'expense' | 'transfer'.
 
-export const db = new Dexie('pesolens')
+/**
+ * Declares every schema version (and the hooks that depend on them) on a given
+ * Dexie instance, and returns it. Pulled out of top-level module code so the
+ * migration test can run the REAL version chain — including the v2→v3 upgrade
+ * — against its own isolated, disposable database name instead of duplicating
+ * the schema and risking it drifting from what ships.
+ */
+export function applySchema(instance) {
+  instance.version(1).stores({
+    // ++id = auto-increment primary key.
+    accounts: '++id, name, institution, type, isSample, archived',
+    transactions:
+      '++id, accountId, date, type, category, importBatchId, reviewed, isSample, transferGroupId, dedupeHash',
+    categories: '++id, &name, kind, system',
+    rules: '++id, match',
+    budgets: '++id, &category',
+    subscriptions: '++id, status, isSample',
+    importBatches: '++id, importedAt, accountId',
+    meta: '&key',
+  })
 
-db.version(1).stores({
-  // ++id = auto-increment primary key.
-  accounts: '++id, name, institution, type, isSample, archived',
-  transactions:
-    '++id, accountId, date, type, category, importBatchId, reviewed, isSample, transferGroupId, dedupeHash',
-  categories: '++id, &name, kind, system',
-  rules: '++id, match',
-  budgets: '++id, &category',
-  subscriptions: '++id, status, isSample',
-  importBatches: '++id, importedAt, accountId',
-  meta: '&key',
-})
+  // v2 adds insurance policies (Life, Health, Car, Other) — see src/lib/insurance.js.
+  // Dexie only needs the NEW/changed store declared here; every v1 table keeps
+  // its existing schema and data untouched on upgrade.
+  instance.version(2).stores({
+    insurancePolicies: '++id, type, isSample',
+  })
 
-// v2 adds insurance policies (Life, Health, Car, Other) — see src/lib/insurance.js.
-// Dexie only needs the NEW/changed store declared here; every v1 table keeps
-// its existing schema and data untouched on upgrade.
-db.version(2).stores({
-  insurancePolicies: '++id, type, isSample',
-})
+  // v3 adds a globally-unique `uid` to accounts and transactions, plus
+  // provenance fields, so a record created on one device can be recognized,
+  // deduped, and merged correctly after it's transferred to another device —
+  // the auto-increment `++id` above is only unique within a single device's
+  // IndexedDB (see "Why no server" in docs/ARCHITECTURE.md). `sourceDeviceId` /
+  // `sourceUid` / `exportBatchId` are populated only on records that arrived via
+  // a two-device transfer; a locally-created record leaves them undefined.
+  //
+  // Additive only — existing v1/v2 fields and data are untouched. The upgrade
+  // callback backfills `uid` on every pre-existing row. This is safe to run
+  // before the new `&uid` unique index is "live" for those rows: IndexedDB
+  // never indexes a record under a field the record doesn't yet have, so there
+  // is no transient collision as the backfill proceeds row by row.
+  instance.version(3).stores({
+    accounts: '++id, name, institution, type, isSample, archived, &uid',
+    transactions:
+      '++id, accountId, date, type, category, importBatchId, reviewed, isSample, transferGroupId, dedupeHash, &uid, sourceDeviceId, exportBatchId',
+    importBatches: '++id, importedAt, accountId, exportBatchId',
+  }).upgrade(async (trans) => {
+    await trans.table('accounts').toCollection().modify((a) => { if (!a.uid) a.uid = generateUid() })
+    await trans.table('transactions').toCollection().modify((t) => { if (!t.uid) t.uid = generateUid() })
+  })
+
+  // Every NEW account/transaction gets a uid automatically, from any insertion
+  // path (add, bulkAdd, inside a db.transaction(...) block) — so individual
+  // call sites (import commit, manual entry, transfer legs, sample-data seed)
+  // never have to remember to set one themselves.
+  instance.accounts.hook('creating', (_primKey, obj) => { if (!obj.uid) obj.uid = generateUid() })
+  instance.transactions.hook('creating', (_primKey, obj) => { if (!obj.uid) obj.uid = generateUid() })
+
+  return instance
+}
+
+export const db = applySchema(new Dexie('pesolens'))
+
+// ---- Device identity --------------------------------------------------------
+
+const DEVICE_ID_KEY = 'deviceId'
+
+/** This device's own stable identifier — generated once, persisted in `meta`. */
+export async function getDeviceId() {
+  let id = await getMeta(DEVICE_ID_KEY)
+  if (!id) {
+    id = generateUid()
+    await setMeta(DEVICE_ID_KEY, id)
+  }
+  return id
+}
 
 // ---- Account helpers -------------------------------------------------------
 
