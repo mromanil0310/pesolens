@@ -11,8 +11,8 @@
     "preview": "vite preview --port 4173",
     "preview:https": "node scripts/https-preview.mjs",
     "preview:https:lan": "HOST=0.0.0.0 node scripts/https-preview.mjs",
-    "test": "node --test src/test",
-    "test:watch": "node --test --watch src/test"
+    "test": "node --test \"src/test/**/*.test.js\"",
+    "test:watch": "node --test --watch \"src/test/**/*.test.js\""
   },
   "dependencies": {
     "dexie": "^4.0.10",
