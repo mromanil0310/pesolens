@@ -65,6 +65,26 @@ export function unpairedFields(txn) {
 }
 
 /**
+ * Delete one transaction, keeping transfer linkage consistent (see module
+ * doc): a manual transfer's two legs are removed together, as one movement
+ * of money; a reconciled transfer's OTHER leg is restored to a normal
+ * income/expense rather than left dangling. Safe to call on a transaction
+ * that isn't part of any transfer. Returns whether a manual-transfer PAIR
+ * was removed (vs. a single row), so the caller can report that accurately.
+ */
+export async function deleteTransaction(txn) {
+  if (txn.transferGroupId) {
+    if (isManualTransferGroup(txn.transferGroupId)) {
+      await db.transactions.where('transferGroupId').equals(txn.transferGroupId).delete()
+      return { deletedTransferPair: true }
+    }
+    await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
+  }
+  await db.transactions.delete(txn.id)
+  return { deletedTransferPair: false }
+}
+
+/**
  * Unpair every transaction in a confirmed transfer group, restoring each to an
  * ordinary income/expense. `exceptId` skips one member (e.g. the row the caller
  * is itself about to update or delete). Returns how many rows were changed.

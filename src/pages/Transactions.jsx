@@ -1,9 +1,11 @@
 import { useState, useMemo } from 'react'
-import { Plus, Search, ReceiptText, Pencil, Trash2, Check, Filter, X, ArrowLeftRight } from 'lucide-react'
+import { Plus, Search, ReceiptText, Pencil, Trash2, Check, Filter, X, ArrowLeftRight, Copy } from 'lucide-react'
 import TransferReconcile from '../components/TransferReconcile.jsx'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { db, dedupeHash } from '../db/db.js'
-import { unpairTransfer, transferLegs, isManualTransferGroup, MANUAL_TRANSFER_PREFIX } from '../db/transferService.js'
+import { unpairTransfer, transferLegs, MANUAL_TRANSFER_PREFIX, deleteTransaction } from '../db/transferService.js'
+import DuplicateReview from '../components/DuplicateReview.jsx'
+import { findDuplicateGroups } from '../lib/duplicates.js'
 import { useAccounts, useTransactions, useCategories, useRules, useToast, categoryColor } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
@@ -28,9 +30,11 @@ export default function Transactions() {
   const [editing, setEditing] = useState(null)
   const [showFilters, setShowFilters] = useState(false)
   const [reconciling, setReconciling] = useState(false)
+  const [reviewingDuplicates, setReviewingDuplicates] = useState(false)
 
   const accountName = useMemo(() => new Map((accounts || []).map((a) => [a.id, a.name])), [accounts])
   const transferCount = useMemo(() => findTransferCandidates(txns || [], { dayTolerance: 2 }).length, [txns])
+  const duplicateCount = useMemo(() => findDuplicateGroups(txns || []).length, [txns])
 
   const filtered = useMemo(() => {
     if (!txns) return []
@@ -69,10 +73,14 @@ export default function Transactions() {
           {transferCount > 0 && (
             <Button variant="ghost" onClick={() => setReconciling(true)}><ArrowLeftRight size={16} /> Reconcile transfers ({transferCount})</Button>
           )}
+          {duplicateCount > 0 && (
+            <Button variant="ghost" onClick={() => setReviewingDuplicates(true)}><Copy size={16} /> Review duplicates ({duplicateCount})</Button>
+          )}
           <Button variant="primary" onClick={() => setEditing('new')} disabled={accounts.length === 0}><Plus size={18} /> Add transaction</Button>
         </div>
       </div>
       {reconciling && <TransferReconcile onClose={() => setReconciling(false)} />}
+      {reviewingDuplicates && <DuplicateReview onClose={() => setReviewingDuplicates(false)} />}
 
       {accounts.length === 0 ? (
         <Card><EmptyState icon={<ReceiptText size={26} />} title="Add an account first">
@@ -302,21 +310,8 @@ function TxnModal({ txn, accounts, categories, txns, onClose, onSaved }) {
   }
 
   async function remove() {
-    if (txn.transferGroupId) {
-      if (isManualTransferGroup(txn.transferGroupId)) {
-        // A manual transfer is one movement of money between two of the user's
-        // own accounts — deleting it removes both legs together, not just one.
-        await db.transactions.where('transferGroupId').equals(txn.transferGroupId).delete()
-        onSaved('Transfer deleted.')
-        return
-      }
-      // A reconciled pair's legs each have real, independent import history —
-      // deleting one must restore the other to a normal income/expense rather
-      // than leaving it wrongly excluded from totals (QA-DEF-0002).
-      await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
-    }
-    await db.transactions.delete(txn.id)
-    onSaved('Transaction deleted.')
+    const { deletedTransferPair } = await deleteTransaction(txn)
+    onSaved(deletedTransferPair ? 'Transfer deleted.' : 'Transaction deleted.')
   }
 
   async function markReviewed() {
