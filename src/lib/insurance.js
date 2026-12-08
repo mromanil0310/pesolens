@@ -1,0 +1,119 @@
+// insurance.js — track insurance policies (Life, Health, Car, and other types)
+// and link their actual premium payments to a schedule of expected dues.
+//
+// A policy's due schedule is computed, never stored: PesoLens walks forward
+// from the policy's start date at its billing frequency, and for each due date
+// looks for a matching money-out transaction (same account if one is set,
+// category "Insurance", amount within tolerance, dated near the due date).
+// Nothing is auto-confirmed — this only reports what it finds so the user can
+// see, at a glance, which premiums are paid, due, or overdue.
+
+import { addMonthsISO, addYearsISO, daysBetween, todayISO } from './format.js'
+
+export const INSURANCE_TYPES = [
+  { value: 'life', label: 'Life Insurance' },
+  { value: 'health', label: 'Health Insurance' },
+  { value: 'car', label: 'Car Insurance' },
+  { value: 'other', label: 'Other Insurance' },
+]
+
+export const INSURANCE_FREQUENCIES = [
+  ['monthly', 'Monthly'],
+  ['quarterly', 'Every 3 months'],
+  ['semiannual', 'Every 6 months'],
+  ['annual', 'Yearly'],
+]
+
+function advance(dateISO, frequency) {
+  switch (frequency) {
+    case 'quarterly': return addMonthsISO(dateISO, 3)
+    case 'semiannual': return addMonthsISO(dateISO, 6)
+    case 'annual': return addYearsISO(dateISO, 1)
+    default: return addMonthsISO(dateISO, 1) // monthly, and any unrecognized value
+  }
+}
+
+/** Equivalent monthly cost in centavos, for comparing policies of different frequencies. */
+export function monthlyCost(premiumAmount, frequency) {
+  switch (frequency) {
+    case 'quarterly': return premiumAmount / 3
+    case 'semiannual': return premiumAmount / 6
+    case 'annual': return premiumAmount / 12
+    default: return premiumAmount
+  }
+}
+
+/** Total cost per year in centavos. */
+export function annualCost(premiumAmount, frequency) {
+  switch (frequency) {
+    case 'quarterly': return premiumAmount * 4
+    case 'semiannual': return premiumAmount * 2
+    case 'annual': return premiumAmount
+    default: return premiumAmount * 12
+  }
+}
+
+/**
+ * Every due date for a policy between `fromISO` and `toISO` (inclusive),
+ * anchored at `policy.startDate` and stepped at `policy.frequency`. Bounded so
+ * a bad input (e.g. a frequency that never advances) can't loop forever.
+ */
+export function dueDatesInRange(policy, fromISO, toISO) {
+  if (!policy?.startDate || !fromISO || !toISO || fromISO > toISO) return []
+  const dates = []
+  let d = policy.startDate
+  let guard = 0
+  while (d < fromISO && guard < 2000) { d = advance(d, policy.frequency); guard++ }
+  while (d <= toISO && guard < 4000) { dates.push(d); d = advance(d, policy.frequency); guard++ }
+  return dates
+}
+
+/**
+ * Match each due date to the best candidate payment. A candidate is a money-out,
+ * non-transfer transaction categorized "Insurance" — restricted to the policy's
+ * own account when one is set — within `amountTolerance` of the premium and
+ * within `dayTolerance` days of the due date. Each transaction is used for at
+ * most one due. Returns one entry per due date:
+ *   { dueDate, status: 'paid'|'overdue'|'upcoming', transaction }
+ */
+export function matchDuesToPayments(policy, dues, txns, { dayTolerance = 10, amountTolerance = 0.1, today = todayISO() } = {}) {
+  const candidates = (txns || []).filter((t) =>
+    t.amount < 0 &&
+    t.type !== 'transfer' &&
+    t.category === 'Insurance' &&
+    (!policy.accountId || t.accountId === policy.accountId)
+  )
+  const used = new Set()
+  return dues.map((dueDate) => {
+    let best = null
+    for (const t of candidates) {
+      if (used.has(t.id)) continue
+      const amt = Math.abs(t.amount)
+      if (policy.premiumAmount > 0 && Math.abs(amt - policy.premiumAmount) / policy.premiumAmount > amountTolerance) continue
+      const gap = daysBetween(dueDate, t.date)
+      if (gap > dayTolerance) continue
+      if (!best || gap < best.gap) best = { txn: t, gap }
+    }
+    if (best) used.add(best.txn.id)
+    return {
+      dueDate,
+      status: best ? 'paid' : (dueDate < today ? 'overdue' : 'upcoming'),
+      transaction: best?.txn || null,
+    }
+  })
+}
+
+/** The full computed due schedule for one policy over a window around today. */
+export function policyDueSchedule(policy, txns, { monthsBack = 6, monthsAhead = 2, today = todayISO() } = {}) {
+  const from = addMonthsISO(today, -monthsBack)
+  const to = addMonthsISO(today, monthsAhead)
+  const dues = dueDatesInRange(policy, from, to)
+  return matchDuesToPayments(policy, dues, txns, { today })
+}
+
+/** The due date in a schedule closest to today — the one worth showing first. */
+export function nearestDue(schedule, today = todayISO()) {
+  if (!schedule || schedule.length === 0) return null
+  return schedule.reduce((best, d) =>
+    (!best || daysBetween(d.dueDate, today) < daysBetween(best.dueDate, today)) ? d : best, null)
+}

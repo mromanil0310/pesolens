@@ -127,6 +127,21 @@ describe('backup — encryption, integrity & validation', () => {
     await expect(readBackup(JSON.stringify(p))).rejects.toThrow(/missing its data/i)
   })
 
+  it('reads an older backup that predates insurance tracking (no insurancePolicies table at all)', async () => {
+    const p = samplePayload() // samplePayload's TABLES has no insurancePolicies — an old-format file
+    p.checksum = checksum(JSON.stringify(p.data))
+    const out = await readBackup(JSON.stringify(p))
+    expect(out.counts.transactions).toBe(2)
+  })
+
+  it('reads a current backup that does include insurancePolicies', async () => {
+    const p = samplePayload()
+    p.data.insurancePolicies = [{ id: 1, type: 'life', name: 'Term Life' }]
+    p.checksum = checksum(JSON.stringify(p.data))
+    const out = await readBackup(JSON.stringify(p))
+    expect(out.data.insurancePolicies.length).toBe(1)
+  })
+
   it('checksum is deterministic and sensitive to change', () => {
     expect(checksum('hello')).toBe(checksum('hello'))
     expect(checksum('a')).not.toBe(checksum('b'))

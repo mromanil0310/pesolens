@@ -24,6 +24,10 @@ export function useSubscriptions() {
   return useLiveQuery(() => db.subscriptions.toArray(), [], null)
 }
 
+export function useInsurancePolicies() {
+  return useLiveQuery(() => db.insurancePolicies.toArray(), [], null)
+}
+
 export function useRules() {
   return useLiveQuery(() => db.rules.toArray(), [], null)
 }

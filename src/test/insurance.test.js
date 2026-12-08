@@ -1,0 +1,124 @@
+import { describe, it, expect } from '../testkit/expect.js'
+import {
+  INSURANCE_TYPES, dueDatesInRange, matchDuesToPayments, policyDueSchedule, nearestDue,
+  monthlyCost, annualCost,
+} from '../lib/insurance.js'
+
+describe('insurance policy types', () => {
+  it('covers Life, Health, Car and a catch-all Other', () => {
+    const values = INSURANCE_TYPES.map((t) => t.value)
+    expect(values).toContain('life')
+    expect(values).toContain('health')
+    expect(values).toContain('car')
+    expect(values).toContain('other')
+  })
+})
+
+describe('monthlyCost / annualCost', () => {
+  it('monthly premium is itself, annualized ×12', () => {
+    expect(monthlyCost(100000, 'monthly')).toBe(100000)
+    expect(annualCost(100000, 'monthly')).toBe(1200000)
+  })
+  it('quarterly premium is divided by 3 a month, ×4 a year', () => {
+    expect(monthlyCost(300000, 'quarterly')).toBe(100000)
+    expect(annualCost(300000, 'quarterly')).toBe(1200000)
+  })
+  it('annual premium is divided by 12 a month, itself a year', () => {
+    expect(monthlyCost(1200000, 'annual')).toBe(100000)
+    expect(annualCost(1200000, 'annual')).toBe(1200000)
+  })
+})
+
+describe('dueDatesInRange', () => {
+  it('walks forward monthly from the start date, inclusive of the range', () => {
+    const policy = { startDate: '2026-01-10', frequency: 'monthly' }
+    const dues = dueDatesInRange(policy, '2026-01-01', '2026-04-01')
+    expect(dues).toEqual(['2026-01-10', '2026-02-10', '2026-03-10'])
+  })
+
+  it('skips forward to the first due on/after `from`, even if start date is long past', () => {
+    const policy = { startDate: '2020-01-10', frequency: 'monthly' }
+    const dues = dueDatesInRange(policy, '2026-01-01', '2026-02-01')
+    expect(dues).toEqual(['2026-01-10'])
+  })
+
+  it('annual frequency steps by year', () => {
+    const policy = { startDate: '2025-06-15', frequency: 'annual' }
+    const dues = dueDatesInRange(policy, '2025-01-01', '2027-01-01')
+    expect(dues).toEqual(['2025-06-15', '2026-06-15'])
+  })
+
+  it('returns nothing without a start date', () => {
+    expect(dueDatesInRange({ frequency: 'monthly' }, '2026-01-01', '2026-02-01')).toEqual([])
+  })
+})
+
+describe('matchDuesToPayments', () => {
+  const policy = { id: 1, premiumAmount: 120000, frequency: 'monthly', accountId: 7 }
+
+  it('matches a same-amount Insurance transaction near the due date as paid', () => {
+    const txns = [{ id: 'a', accountId: 7, date: '2026-03-11', amount: -120000, category: 'Insurance', type: 'expense' }]
+    const result = matchDuesToPayments(policy, ['2026-03-10'], txns, { today: '2026-03-15' })
+    expect(result[0].status).toBe('paid')
+    expect(result[0].transaction.id).toBe('a')
+  })
+
+  it('ignores a transaction in a different account when the policy names one', () => {
+    const txns = [{ id: 'a', accountId: 9, date: '2026-03-21', amount: -120000, category: 'Insurance', type: 'expense' }]
+    const result = matchDuesToPayments(policy, ['2026-03-20'], txns, { today: '2026-03-15' })
+    expect(result[0].status).toBe('upcoming')
+    expect(result[0].transaction).toBeNull()
+  })
+
+  it('ignores a transaction not categorized Insurance, even if amount/date match', () => {
+    const txns = [{ id: 'a', accountId: 7, date: '2026-03-11', amount: -120000, category: 'Shopping', type: 'expense' }]
+    const result = matchDuesToPayments(policy, ['2026-03-10'], txns, { today: '2026-03-15' })
+    expect(result[0].transaction).toBeNull()
+  })
+
+  it('ignores a transfer even if it is amount/date/category-shaped like a match', () => {
+    const txns = [{ id: 'a', accountId: 7, date: '2026-03-11', amount: -120000, category: 'Insurance', type: 'transfer' }]
+    const result = matchDuesToPayments(policy, ['2026-03-10'], txns, { today: '2026-03-15' })
+    expect(result[0].transaction).toBeNull()
+  })
+
+  it('rejects an amount more than 10% off the premium', () => {
+    const txns = [{ id: 'a', accountId: 7, date: '2026-03-10', amount: -150000, category: 'Insurance', type: 'expense' }]
+    const result = matchDuesToPayments(policy, ['2026-03-10'], txns, { today: '2026-03-15' })
+    expect(result[0].transaction).toBeNull()
+  })
+
+  it('rejects a payment too far from the due date', () => {
+    const txns = [{ id: 'a', accountId: 7, date: '2026-04-05', amount: -120000, category: 'Insurance', type: 'expense' }]
+    const result = matchDuesToPayments(policy, ['2026-03-10'], txns, { today: '2026-03-15' })
+    expect(result[0].transaction).toBeNull()
+  })
+
+  it('never uses the same transaction for two different dues', () => {
+    const txns = [{ id: 'a', accountId: 7, date: '2026-03-10', amount: -120000, category: 'Insurance', type: 'expense' }]
+    const result = matchDuesToPayments(policy, ['2026-02-10', '2026-03-10'], txns, { today: '2026-03-15' })
+    const matched = result.filter((r) => r.transaction)
+    expect(matched.length).toBe(1)
+  })
+
+  it('an unmatched past due is overdue; an unmatched future due is upcoming', () => {
+    const result = matchDuesToPayments(policy, ['2026-03-01', '2026-04-01'], [], { today: '2026-03-15' })
+    expect(result[0].status).toBe('overdue')
+    expect(result[1].status).toBe('upcoming')
+  })
+})
+
+describe('policyDueSchedule + nearestDue', () => {
+  it('builds a schedule around today and picks the closest due date to it', () => {
+    const policy = { startDate: '2025-06-10', frequency: 'monthly', premiumAmount: 100000 }
+    const schedule = policyDueSchedule(policy, [], { monthsBack: 2, monthsAhead: 1, today: '2026-03-15' })
+    // Expect roughly Jan 10, Feb 10, Mar 10, Apr 10 within the window.
+    expect(schedule.some((d) => d.dueDate === '2026-03-10')).toBe(true)
+    const near = nearestDue(schedule, '2026-03-15')
+    expect(near.dueDate).toBe('2026-03-10')
+  })
+
+  it('nearestDue returns null for an empty schedule', () => {
+    expect(nearestDue([], '2026-03-15')).toBeNull()
+  })
+})

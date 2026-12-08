@@ -24,6 +24,13 @@ db.version(1).stores({
   meta: '&key',
 })
 
+// v2 adds insurance policies (Life, Health, Car, Other) — see src/lib/insurance.js.
+// Dexie only needs the NEW/changed store declared here; every v1 table keeps
+// its existing schema and data untouched on upgrade.
+db.version(2).stores({
+  insurancePolicies: '++id, type, isSample',
+})
+
 // ---- Account helpers -------------------------------------------------------
 
 export const ACCOUNT_TYPES = [
@@ -97,9 +104,10 @@ export function dedupeHash({ accountId, date, amount, description }) {
 
 /** Remove only sample/demo data, leaving the user's real records intact. */
 export async function clearSampleData() {
-  await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, async () => {
+  await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, async () => {
     await db.transactions.where('isSample').equals(1).delete()
     await db.subscriptions.where('isSample').equals(1).delete()
+    await db.insurancePolicies.where('isSample').equals(1).delete()
     await db.accounts.where('isSample').equals(1).delete()
   })
   await setMeta('sampleLoaded', false)
@@ -109,7 +117,7 @@ export async function clearSampleData() {
 export async function deleteAllData() {
   await db.transaction(
     'rw',
-    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.importBatches, db.meta],
+    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.importBatches, db.meta],
     async () => {
       await Promise.all([
         db.accounts.clear(),
@@ -118,6 +126,7 @@ export async function deleteAllData() {
         db.rules.clear(),
         db.budgets.clear(),
         db.subscriptions.clear(),
+        db.insurancePolicies.clear(),
         db.importBatches.clear(),
         db.meta.clear(),
       ])

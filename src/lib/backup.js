@@ -8,7 +8,11 @@ import { db } from '../db/db.js'
 
 const MAGIC = 'PESOLENS-BACKUP'
 const FORMAT_VERSION = 1
-const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta']
+const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta', 'insurancePolicies']
+// Tables added after FORMAT_VERSION 1 shipped. A backup written before they
+// existed won't have them — treat missing as empty rather than rejecting the
+// whole file, so an older backup stays restorable (QA-DEF-0005 principle).
+const OPTIONAL_TABLES = new Set(['insurancePolicies'])
 
 /** Read every table into a plain object. */
 export async function dumpDatabase() {
@@ -87,6 +91,7 @@ export async function readBackup(text, password) {
     throw new Error('This backup is missing its data and cannot be restored.')
   }
   for (const t of TABLES) {
+    if (OPTIONAL_TABLES.has(t) && payload.data[t] === undefined) continue
     if (!Array.isArray(payload.data[t])) {
       throw new Error('This backup is incomplete or corrupted and cannot be restored.')
     }

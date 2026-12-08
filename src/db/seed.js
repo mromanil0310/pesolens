@@ -80,6 +80,13 @@ export async function loadSampleData() {
     add(cash, month, 11, 'JEEP AND TRICYCLE FARE', -220)
     add(cash, month, 21, 'CARINDERIA LUNCH', -320)
 
+    // Insurance premiums — paid in the two older months, left unpaid in the
+    // current month so the Insurance page has a realistic "due soon" to show.
+    if (month !== m0) {
+      add(bdo, month, 10, 'SUN LIFE INSURANCE PREMIUM', -1200)
+      add(maya, month, 20, 'MAXICARE HMO PREMIUM', -850)
+    }
+
     // Credit card purchases (money out on the card -> increases debt).
     add(card, month, 6, 'NETFLIX.COM', -549)
     add(card, month, 6, 'SPOTIFY P12345', -194)
@@ -90,6 +97,9 @@ export async function loadSampleData() {
 
   // A refund example (money back) in the latest month.
   add(maya, m0, 26, 'LAZADA REFUND - ORDER CANCELLED', 980)
+
+  // Car insurance is billed yearly — one premium, paid last month.
+  add(bdo, m1, 15, 'STANDARD INSURANCE CAR PREMIUM', -18000)
 
   // --- Categorize and persist ---
   const rules = []
@@ -127,6 +137,13 @@ export async function loadSampleData() {
   await db.subscriptions.bulkAdd([
     { name: 'Netflix', merchantKey: 'netflixcom', amount: peso(549), frequency: 'monthly', nextDate: dateOf(addMonths(m0, 1), 6), category: 'Subscriptions', accountId: card, status: 'confirmed', count: 3, lastDate: dateOf(m0, 6), isSample: 1, createdAt: Date.now() },
     { name: 'Spotify', merchantKey: 'spotify', amount: peso(194), frequency: 'monthly', nextDate: dateOf(addMonths(m0, 1), 6), category: 'Subscriptions', accountId: card, status: 'confirmed', count: 3, lastDate: dateOf(m0, 6), isSample: 1, createdAt: Date.now() },
+  ])
+
+  // Insurance policies, matching the premium transactions seeded above.
+  await db.insurancePolicies.bulkAdd([
+    { type: 'life', name: 'Sun Life Term Life', provider: 'Sun Life', policyNumber: '', premiumAmount: peso(1200), frequency: 'monthly', startDate: dateOf(m2, 10), accountId: bdo, notes: '', isSample: 1, createdAt: Date.now() },
+    { type: 'health', name: 'Maxicare HMO', provider: 'Maxicare', policyNumber: '', premiumAmount: peso(850), frequency: 'monthly', startDate: dateOf(m2, 20), accountId: maya, notes: '', isSample: 1, createdAt: Date.now() },
+    { type: 'car', name: 'Car Comprehensive Insurance', provider: 'Standard Insurance', policyNumber: '', premiumAmount: peso(18000), frequency: 'annual', startDate: dateOf(m1, 15), accountId: bdo, notes: '', isSample: 1, createdAt: Date.now() },
   ])
 
   await setMeta('sampleLoaded', true)
