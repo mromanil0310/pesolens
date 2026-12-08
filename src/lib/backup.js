@@ -3,8 +3,17 @@
 // the browser's built-in Web Crypto: AES-256-GCM with a key derived from the
 // password via PBKDF2 (SHA-256, 250k iterations). We never store the password
 // and never send anything to a server.
+//
+// The crypto primitives live in crypto.js, shared with the two-device
+// transfer format (transferFormat.js) — but NOT the restore-by-clearing logic
+// below, which stays specific to a full-database backup. `encrypt`/`decrypt`/
+// `checksum` are re-exported here unchanged so existing imports of this file
+// keep working.
 
 import { db } from '../db/db.js'
+import { encrypt, decrypt, checksum } from './crypto.js'
+
+export { encrypt, decrypt, checksum }
 
 const MAGIC = 'PESOLENS-BACKUP'
 const FORMAT_VERSION = 1
@@ -118,50 +127,4 @@ export async function restoreBackup(payload) {
     }
   })
   return payload.counts
-}
-
-// ---- Crypto helpers --------------------------------------------------------
-
-function buf2b64(buf) {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
-}
-function b642buf(b64) {
-  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
-}
-
-async function deriveKey(password, salt) {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey'])
-  return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' },
-    base,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  )
-}
-
-export async function encrypt(plaintext, password) {
-  const salt = crypto.getRandomValues(new Uint8Array(16))
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const key = await deriveKey(password, salt)
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plaintext))
-  return { salt: buf2b64(salt), iv: buf2b64(iv), ciphertext: buf2b64(ct), kdf: 'PBKDF2-250000-SHA256', cipher: 'AES-GCM-256' }
-}
-
-export async function decrypt(wrapper, password) {
-  const salt = b642buf(wrapper.salt)
-  const iv = b642buf(wrapper.iv)
-  const key = await deriveKey(password, salt)
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, b642buf(wrapper.ciphertext))
-  return new TextDecoder().decode(pt)
-}
-
-/** Small, fast, non-cryptographic checksum (FNV-1a) for integrity verification. */
-export function checksum(str) {
-  let h = 0x811c9dc5
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return (h >>> 0).toString(16)
 }
