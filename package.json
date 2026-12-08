@@ -12,7 +12,9 @@
     "preview:https": "node scripts/https-preview.mjs",
     "preview:https:lan": "HOST=0.0.0.0 node scripts/https-preview.mjs",
     "test": "node --test \"src/test/**/*.test.js\"",
-    "test:watch": "node --test --watch \"src/test/**/*.test.js\""
+    "test:watch": "node --test --watch \"src/test/**/*.test.js\"",
+    "scan:bundle": "node scripts/scan-bundle.mjs",
+    "verify": "npm run build && npm run scan:bundle && npm test"
   },
   "dependencies": {
     "dexie": "^4.0.10",

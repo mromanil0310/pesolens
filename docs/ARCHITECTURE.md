@@ -91,3 +91,11 @@ floating-point drift. Conversion and formatting live in `lib/money.js`.
 Privacy is the product. With no backend there is no place for financial data to leak, no account to
 breach, and nothing to pay for. The trade-off — browser storage can be cleared — is mitigated by
 easy, optionally-encrypted backups.
+
+**The "no network" promise is browser-enforced, not just convention.** `index.html` sets a
+`Content-Security-Policy` meta tag with `connect-src 'self'`, so the browser itself refuses any
+`fetch`/`XMLHttpRequest`/`WebSocket`/`sendBeacon` to any origin but the app's own — an accidental
+analytics import or a compromised dependency can't phone home even if it tries. Two more gates back
+this up (see `docs/TESTING.md`): `src/test/network-guard.test.js` statically scans the source for
+off-device calls and known cloud/telemetry hosts, and `npm run scan:bundle` re-checks the same
+host list against the built `dist/` bundle. `npm run verify` runs all three gates together.

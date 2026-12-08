@@ -3,6 +3,7 @@
 ```bash
 npm test          # run once  (node --test src/test/*.test.js)
 npm run test:watch
+npm run verify     # build + scan:bundle + test — the full gate before calling a change done
 ```
 
 Tests use **Node's built-in test runner** (`node --test`) — no extra framework to install. A tiny
@@ -20,6 +21,13 @@ Vitest-style `expect` shim lives in `src/testkit/expect.js`. The financial logic
 | `subscriptions.test.js` | monthly detection at a steady amount, **not** flagging irregular/variable spend, 3-occurrence minimum, annualized cost |
 | `importAdapters.test.js` | single-amount vs debit/credit auto-mapping, not picking the balance column, row normalization & signs, invalid-row flags, PDF line parsing |
 | `db.test.js` | asset vs credit-card balances, dedupe-hash stability & sensitivity, AES-GCM backup round-trip, right/wrong/no-password handling, checksum integrity (tamper detection), bad-file rejection |
+| `network-guard.test.js` | static source scan of `src/` + `public/` for any call that could move data off-device (`fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`, remote imports) and for known cloud/OCR/telemetry hosts — enforces the "never leaves the device" promise at the source level |
+
+**Privacy, enforced, not just tested.** `index.html` carries a `Content-Security-Policy` meta tag
+(`connect-src 'self'` etc.) so the *browser* refuses any outbound request the app's own code
+doesn't make — a backstop beyond the source scan above. `scripts/scan-bundle.mjs` (`npm run
+scan:bundle`) re-checks the same forbidden-host list against the actually-shipped `dist/` bundle,
+catching anything a dependency bakes in after bundling. Keep the host lists in both files in sync.
 
 > The IndexedDB-backed flows themselves (committing an import into Dexie, restoring a backup into
 > the DB, clearing sample data) run only in a real browser, so they are verified via the manual QA
