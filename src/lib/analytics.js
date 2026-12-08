@@ -5,6 +5,7 @@
 
 import { monthKey } from './format.js'
 import { formatPeso } from './money.js'
+import { totalMonthlyCost } from './subscriptions.js'
 
 export function isTransfer(t) {
   return t.type === 'transfer' || !!t.transferGroupId
@@ -149,10 +150,7 @@ export function buildInsights(txns, thisKey, prevKey, subscriptions = []) {
   // Subscriptions.
   const confirmed = subscriptions.filter((s) => s.status === 'confirmed')
   if (confirmed.length > 0) {
-    const monthly = confirmed.reduce((a, s) => {
-      const perMonth = s.frequency === 'annual' ? s.amount / 12 : s.frequency === 'weekly' ? s.amount * 4.33 : s.frequency === 'biweekly' ? s.amount * 2.17 : s.amount
-      return a + perMonth
-    }, 0)
+    const monthly = totalMonthlyCost(confirmed)
     insights.push({ tone: 'neutral', text: `You have ${confirmed.length} recurring payment${confirmed.length > 1 ? 's' : ''} totaling about ${formatPeso(Math.round(monthly))} a month.` })
   }
 

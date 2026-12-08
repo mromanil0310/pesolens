@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { Repeat, Plus, Check, X, Trash2, CalendarClock } from 'lucide-react'
 import { db } from '../db/db.js'
 import { useTransactions, useSubscriptions, useAccounts, useToast } from '../state/store.jsx'
-import { detectSubscriptions, annualizedCost } from '../lib/subscriptions.js'
+import { detectSubscriptions, annualizedCost, totalMonthlyCost } from '../lib/subscriptions.js'
 import { formatPeso, toCentavos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
@@ -27,7 +27,7 @@ export default function Subscriptions() {
     return !existing // only show detections we haven't confirmed/ignored
   })
   const confirmed = subs.filter((s) => s.status === 'confirmed')
-  const monthlyTotal = confirmed.reduce((a, s) => a + (s.frequency === 'annual' ? s.amount / 12 : s.frequency === 'weekly' ? s.amount * 4.33 : s.frequency === 'biweekly' ? s.amount * 2.17 : s.amount), 0)
+  const monthlyTotal = totalMonthlyCost(confirmed)
   const annualTotal = confirmed.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
 
   async function confirm(s) {

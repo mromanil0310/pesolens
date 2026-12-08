@@ -128,6 +128,21 @@ export function annualizedCost(amount, frequency) {
   }
 }
 
+/** Monthly-equivalent cost of a single subscription, in centavos. */
+export function monthlyCost(amount, frequency) {
+  switch (frequency) {
+    case 'weekly': return amount * 4.33
+    case 'biweekly': return amount * 2.17
+    case 'annual': return amount / 12
+    default: return amount // monthly
+  }
+}
+
+/** Total monthly-equivalent cost across confirmed subscriptions, in centavos. */
+export function totalMonthlyCost(subscriptions) {
+  return (subscriptions || []).reduce((a, s) => a + monthlyCost(s.amount, s.frequency), 0)
+}
+
 function titleCase(s) {
   return String(s || '')
     .toLowerCase()

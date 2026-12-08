@@ -1,5 +1,5 @@
 import { describe, it, expect } from '../testkit/expect.js'
-import { detectSubscriptions, annualizedCost, merchantKey, estimateNext } from '../lib/subscriptions.js'
+import { detectSubscriptions, annualizedCost, merchantKey, estimateNext, monthlyCost, totalMonthlyCost } from '../lib/subscriptions.js'
 
 describe('estimateNext — next payment date (QA-DEF-0004)', () => {
   it('weekly/biweekly add exact days (no Asia/Manila off-by-one)', () => {
@@ -58,5 +58,28 @@ describe('subscriptions — recurring detection', () => {
   it('merchant key strips numbers and ref codes', () => {
     expect(merchantKey('SPOTIFY P12345 REF 998')).toBe('spotify')
     expect(merchantKey('NETFLIX.COM')).toContain('netflix')
+  })
+})
+
+describe('monthlyCost / totalMonthlyCost', () => {
+  it('monthly is itself; annual divided by 12', () => {
+    expect(monthlyCost(54900, 'monthly')).toBe(54900)
+    expect(monthlyCost(120000, 'annual')).toBe(10000)
+  })
+  it('weekly ×4.33, biweekly ×2.17 (average weeks/fortnights per month)', () => {
+    expect(monthlyCost(10000, 'weekly')).toBeCloseTo(43300, 0)
+    expect(monthlyCost(10000, 'biweekly')).toBeCloseTo(21700, 0)
+  })
+  it('sums only what it is given — the caller filters to confirmed subscriptions', () => {
+    const subs = [
+      { amount: 54900, frequency: 'monthly' },
+      { amount: 19400, frequency: 'monthly' },
+      { amount: 120000, frequency: 'annual' },
+    ]
+    expect(totalMonthlyCost(subs)).toBe(54900 + 19400 + 10000)
+  })
+  it('handles an empty or missing list', () => {
+    expect(totalMonthlyCost([])).toBe(0)
+    expect(totalMonthlyCost(undefined)).toBe(0)
   })
 })
