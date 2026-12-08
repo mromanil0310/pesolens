@@ -22,6 +22,7 @@ accounting software** — keep it simple, accurate, and private over clever.
 ## Hard rules (financial correctness & privacy)
 1. **Never send financial data off-device.** No network calls carry transactions; the only runtime
    network use is loading the app's own static assets. Don't add analytics, telemetry, or remote logging.
+   Enforced at the browser level via CSP, not just convention — see `docs/ARCHITECTURE.md`.
 2. **Transfers are not income/expense.** Anything with `type === 'transfer'` or a `transferGroupId`
    is excluded from all income/expense/cash-flow figures (`src/lib/analytics.js`). Never
    auto-confirm an ambiguous transfer — only suggest; the user confirms.
@@ -45,8 +46,19 @@ accounting software** — keep it simple, accurate, and private over clever.
 - `npm run dev` — local dev server
 - `npm run build` / `npm run preview` — production build + preview
 - `npm test` — Node built-in test runner
+- `npm run verify` — `build` + `scan:bundle` (checks `dist/` for forbidden network hosts) + `test`; the full gate
 
 ## Open risks / notes
+- **Two-device transfer (`.peso` export/import, Settings) is unverified on a physical device.**
+  The data layer (idempotency, atomicity, crypto) is covered by automated tests and a live-browser
+  dry run in this environment, but an actual second device, AirDrop/Share Sheet, and iOS Safari PWA
+  install/offline behavior have not been run — see `docs/MANUAL-QA-CHECKLIST.md`.
+- **Camera/OCR receipt capture does not exist.** Only a pure, tested text parser
+  (`src/lib/ocrParser.js`) exists, built against synthetic fixtures. No camera UI, and no OCR
+  engine, is wired up — see `context/2026-12-08_Phase5-OCR-Parser.md` for why that was deferred
+  (this environment can't measure the real-device bundle/memory/latency impact the decision turns
+  on, and Tesseract.js's default distribution fetches assets from a CDN, which the no-network rule
+  above would require vendoring first).
 - **PDF import is best-effort.** Text PDFs only; layouts vary, so parsed rows default to Money Out
   and are flagged for review. CSV/Excel are the reliable paths. Scanned/image PDFs are unsupported.
 - **Ambiguous dates** (both parts ≤ 12) default to **DD/MM/YYYY**; the import preview lets users

@@ -20,6 +20,9 @@ It runs entirely on your device. **No account. No cloud. No tracking. No subscri
 - 🎯 **Budgets** with friendly alerts as you approach your limits
 - 🔔 **Subscription tracker** that spots recurring payments (without crying wolf)
 - 💾 **Backup & restore** — optional, encrypted with your own password (AES-256)
+- 🔄 **Move data between your own two devices** — Settings → "Transfer between your devices"
+  exports an encrypted `.peso` file you send yourself however you like (AirDrop, a share sheet, a
+  plain download) and open on the other device; nothing passes through any server
 - 📱 **Works offline** and installs as an app (PWA)
 
 Everything is calculated from your actual transactions. PesoLens never invents numbers.

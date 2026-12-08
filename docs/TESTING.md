@@ -22,6 +22,10 @@ Vitest-style `expect` shim lives in `src/testkit/expect.js`. The financial logic
 | `importAdapters.test.js` | single-amount vs debit/credit auto-mapping, not picking the balance column, row normalization & signs, invalid-row flags, PDF line parsing |
 | `db.test.js` | asset vs credit-card balances, dedupe-hash stability & sensitivity, AES-GCM backup round-trip, right/wrong/no-password handling, checksum integrity (tamper detection), bad-file rejection |
 | `network-guard.test.js` | static source scan of `src/` + `public/` for any call that could move data off-device (`fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`, remote imports) and for known cloud/OCR/telemetry hosts — enforces the "never leaves the device" promise at the source level |
+| `migration-v3.test.js` | the Dexie v2→v3 schema upgrade (adds `uid` to every account/transaction) against a frozen "as historically shipped" v1+v2 fixture — row counts, transfer-pair linkage, distinct `uid`s, unchanged balances, and that new post-migration inserts also get a `uid` |
+| `transferFormat.test.js` | the `.peso` file format: round-trip, distinct salt/iv/ciphertext per package, wrong password, a flipped ciphertext byte or a modified header both failing authentication (the AAD proof), malformed/truncated input, missing password, unsupported format version |
+| `transfer.test.js` | export/import against the real `db` singleton: incremental export excludes sample/foreign-sourced rows and advances the watermark, a full export→wipe→import round trip, account-`uid` matching avoids duplicating an account, and atomic rollback — a forced mid-batch failure leaves zero partial rows |
+| `ocrParser.test.js` | OCR receipt-text extraction (amount/date/merchant/reference/subtotal/VAT/cash/change) against synthetic GCash/Maya/retail-POS/bank-e-receipt fixtures — no engine or image involved |
 
 **Privacy, enforced, not just tested.** `index.html` carries a `Content-Security-Policy` meta tag
 (`connect-src 'self'` etc.) so the *browser* refuses any outbound request the app's own code
@@ -35,6 +39,11 @@ catching anything a dependency bakes in after bundling. Keep the host lists in b
 > categorization, balance math, backup crypto — is covered by the unit tests above.
 
 ## Manual QA checklist
+
+> The two-device transfer feature (`.peso` export/import, and the deferred camera/OCR capture
+> path) has its own checklist: [`MANUAL-QA-CHECKLIST.md`](MANUAL-QA-CHECKLIST.md). Everything on
+> it needs a physical device this environment doesn't have, so every item there is marked **NOT
+> RUN** until someone actually runs it — don't treat it as already covered by what's below.
 
 Because the UI is interactive, these are checked by hand (and are good smoke tests after changes):
 
