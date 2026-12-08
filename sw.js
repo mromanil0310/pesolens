@@ -13,8 +13,8 @@
  * after first load" could miss the bundles). The 'dev' fallbacks keep the raw
  * file valid when served unbuilt.
  */
-self.__BUILD_HASH__ = 'a0430a3451'          // replaced with a content hash at build
-self.__PRECACHE_ASSETS__ = ["./assets/index-BP9er8XG.js","./assets/index-BR887I-Y.css"]        // replaced with the built JS/CSS bundle list
+self.__BUILD_HASH__ = '61282c2a4a'          // replaced with a content hash at build
+self.__PRECACHE_ASSETS__ = ["./assets/index-BwA6zjpd.js","./assets/index-BR887I-Y.css"]        // replaced with the built JS/CSS bundle list
 const CACHE_VERSION = 'pesolens-' + (self.__BUILD_HASH__ || 'v1')
 const APP_SHELL = './'
 const SHELL_ASSETS = [APP_SHELL, './index.html', './manifest.webmanifest', './icons/favicon.svg', './icons/icon-192.png']
@@ -45,7 +45,7 @@ self.addEventListener('fetch', (event) => {
   // App navigations → network first, fall back to cached shell (offline).
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request)  // network-guard-allow: same-origin cache-then-network for the app's own assets
         .then((res) => {
           caches.open(CACHE_VERSION).then((c) => c.put(APP_SHELL, res.clone())).catch(() => {})
           return res
@@ -58,7 +58,7 @@ self.addEventListener('fetch', (event) => {
   // Static assets → stale-while-revalidate.
   event.respondWith(
     caches.match(request).then((cached) => {
-      const network = fetch(request)
+      const network = fetch(request)  // network-guard-allow: same-origin cache-then-network for the app's own assets
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone()
