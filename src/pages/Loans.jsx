@@ -27,7 +27,7 @@ export default function Loans() {
 
   const monthlyDue = totalMonthlyDue(loans)
   const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0)
-  const needsAttentionCount = rows.filter((r) => !r.paidOff).length
+  const needsAttentionCount = rows.filter((r) => r.status === 'overdue').length
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
 
   async function remove(id) { await db.loans.delete(id); toast.push('Loan removed.', 'good') }
