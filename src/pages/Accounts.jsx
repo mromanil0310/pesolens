@@ -1,10 +1,12 @@
 import { useState, useMemo } from 'react'
-import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins } from 'lucide-react'
+import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins, Merge } from 'lucide-react'
 import { db, createAccount, accountBalance, isLiability, ACCOUNT_TYPES } from '../db/db.js'
 import { unpairedFields } from '../db/transferService.js'
 import { useAccounts, useTransactions, useToast } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
+import { findAccountMergeCandidates } from '../lib/accountDuplicates.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import AccountMergeReview from '../components/AccountMergeReview.jsx'
 
 const TYPE_ICON = { cash: Banknote, ewallet: Smartphone, savings: PiggyBank, checking: Landmark, credit: CreditCard, loan: HandCoins, other: Wallet }
 
@@ -13,6 +15,8 @@ export default function Accounts() {
   const txns = useTransactions()
   const toast = useToast()
   const [editing, setEditing] = useState(null) // account object or 'new'
+  const [mergingDuplicates, setMergingDuplicates] = useState(false)
+  const mergeCandidateCount = useMemo(() => findAccountMergeCandidates(accounts || []).length, [accounts])
 
   const txnsByAccount = useMemo(() => {
     const map = new Map()
@@ -44,7 +48,12 @@ export default function Accounts() {
           <h1>Accounts</h1>
           <p>Your wallets, banks, cash and cards — each with its own running balance.</p>
         </div>
-        <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add account</Button>
+        <div className="row" style={{ gap: 8 }}>
+          {mergeCandidateCount > 0 && (
+            <Button variant="ghost" onClick={() => setMergingDuplicates(true)}><Merge size={16} /> Merge duplicates ({mergeCandidateCount})</Button>
+          )}
+          <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add account</Button>
+        </div>
       </div>
 
       {accounts.length === 0 ? (
@@ -76,6 +85,7 @@ export default function Accounts() {
           onSaved={(msg) => { setEditing(null); toast.push(msg, 'good') }}
         />
       )}
+      {mergingDuplicates && <AccountMergeReview onClose={() => setMergingDuplicates(false)} />}
     </>
   )
 }
