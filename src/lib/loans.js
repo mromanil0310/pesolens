@@ -4,7 +4,7 @@
 // whenever "months paid" changes, per the project's "computed, never stored"
 // convention (see insurance.js / subscriptions.js).
 
-import { addMonthsISO, todayISO } from './format.js'
+import { addMonthsISO, monthKey, todayISO } from './format.js'
 
 /** Amount still owed, in centavos. Never negative even if over-paid. */
 export function remainingAmount(loan) {
@@ -35,6 +35,19 @@ export function loanStatus(loan, today = todayISO()) {
   const due = nextDueDate(loan)
   if (!due) return 'upcoming'
   return due < today ? 'overdue' : 'upcoming'
+}
+
+/**
+ * True when a loan hasn't been paid for its current installment month yet —
+ * overdue from an earlier month, or due this month even if the exact day
+ * hasn't arrived. A loan whose next due date falls in a later month is fine
+ * for now and doesn't need attention yet.
+ */
+export function needsAttention(loan, today = todayISO()) {
+  if (isPaidOff(loan)) return false
+  const due = nextDueDate(loan)
+  if (!due) return false
+  return monthKey(due) <= monthKey(today)
 }
 
 /** Whole installments still owed, rounding up a partial one. */

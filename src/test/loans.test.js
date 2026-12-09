@@ -1,5 +1,5 @@
 import { describe, it, expect } from '../testkit/expect.js'
-import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining } from '../lib/loans.js'
+import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, needsAttention } from '../lib/loans.js'
 
 describe('remainingAmount', () => {
   it('is the original amount minus monthly due times months paid', () => {
@@ -61,6 +61,32 @@ describe('loanStatus', () => {
   it('is upcoming when the next due date is still ahead', () => {
     const loan = { originalAmount: 500000, monthlyDue: 12000, monthsPaid: 3, startDate: '2026-01-15' }
     expect(loanStatus(loan, '2026-04-01')).toBe('upcoming') // next due 2026-04-15
+  })
+})
+
+describe('needsAttention', () => {
+  it('is false once the loan is paid off', () => {
+    const loan = { originalAmount: 120000, monthlyDue: 12000, monthsPaid: 10, startDate: '2026-01-15' }
+    expect(needsAttention(loan, '2026-06-01')).toBe(false)
+  })
+
+  it('is true when the next due date has already passed, even from an earlier month', () => {
+    const loan = { originalAmount: 500000, monthlyDue: 12000, monthsPaid: 3, startDate: '2026-01-15' } // next due 2026-04-15
+    expect(needsAttention(loan, '2026-12-10')).toBe(true)
+  })
+
+  it('is true when the next due date falls within the current month, even if the day has not arrived yet', () => {
+    const loan = { originalAmount: 500000, monthlyDue: 12000, monthsPaid: 10, startDate: '2026-02-28' } // next due 2026-12-28
+    expect(needsAttention(loan, '2026-12-10')).toBe(true)
+  })
+
+  it('is false when the next due date is in a later month', () => {
+    const loan = { originalAmount: 500000, monthlyDue: 12000, monthsPaid: 11, startDate: '2026-02-12' } // next due 2027-01-12
+    expect(needsAttention(loan, '2026-12-10')).toBe(false)
+  })
+
+  it('is false without a due date to anchor from', () => {
+    expect(needsAttention({ originalAmount: 500000, monthlyDue: 12000, monthsPaid: 0 }, '2026-12-10')).toBe(false)
   })
 })
 

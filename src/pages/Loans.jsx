@@ -3,7 +3,7 @@ import { HandCoins, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTria
 import { db, dedupeHash } from '../db/db.js'
 import { deriveType } from '../lib/categorize.js'
 import { useLoans, useAccounts, useToast } from '../state/store.jsx'
-import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, totalMonthlyDue } from '../lib/loans.js'
+import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, totalMonthlyDue, needsAttention } from '../lib/loans.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
@@ -27,7 +27,7 @@ export default function Loans() {
 
   const monthlyDue = totalMonthlyDue(loans)
   const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0)
-  const needsAttentionCount = rows.filter((r) => r.status === 'overdue').length
+  const needsAttentionCount = rows.filter((r) => needsAttention(r)).length
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
 
   async function remove(id) { await db.loans.delete(id); toast.push('Loan removed.', 'good') }
