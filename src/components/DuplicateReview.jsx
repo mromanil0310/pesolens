@@ -60,8 +60,9 @@ export default function DuplicateReview({ onClose }) {
       <p className="small muted" style={{ marginTop: -4 }}>
         These transactions share the same account, date, category and description — they may be
         the same entry more than once. (A transfer is matched by its two accounts, amount and date
-        instead, since its description wording often varies — "Fund transfer" vs. "Money transfer"
-        — for the same movement.) Pick which one to keep in each group before removing the rest.
+        plus a looser check on description — "Fund transfer" and "Money transfer from Chinabank to
+        GCash" still match, but a generic "Account transfer" won't be assumed to be the same as a
+        specifically-worded one.) Pick which one to keep in each group before removing the rest.
       </p>
 
       {visible.length === 0 ? (

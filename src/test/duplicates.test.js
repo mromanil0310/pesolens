@@ -133,12 +133,44 @@ describe('duplicates — transfers are matched by accounts/amount/date, not desc
 
   it('still groups an unpaired legacy transfer leg (no sibling) by account/amount/date', () => {
     const txns = [
-      { id: 1, accountId: 10, transferGroupId: 'g1', type: 'transfer', category: 'Internal Transfer', date: '2026-12-08', amount: -5000, description: 'a' },
-      { id: 2, accountId: 10, transferGroupId: 'g2', type: 'transfer', category: 'Internal Transfer', date: '2026-12-08', amount: -5000, description: 'b' },
+      { id: 1, accountId: 10, transferGroupId: 'g1', type: 'transfer', category: 'Internal Transfer', date: '2026-12-08', amount: -5000, description: 'Transfer' },
+      { id: 2, accountId: 10, transferGroupId: 'g2', type: 'transfer', category: 'Internal Transfer', date: '2026-12-08', amount: -5000, description: 'Transfer' },
     ]
     const groups = findDuplicateGroups(txns)
     expect(groups).toHaveLength(1)
     expect(groups[0]).toHaveLength(2)
+  })
+
+  // A generic, un-customized description ("Account transfer") carries no
+  // information that it's THIS specific transfer — unlike "Fund transfer
+  // from Chinabank to GCash", which names both ends of the movement. Even
+  // sharing the same account/amount/date, the two must not be assumed to
+  // be the same real-world transfer just because one of them is generic.
+  it('does not group a generic "Account transfer" with a specifically-worded transfer sharing its account/amount/date', () => {
+    const txns = [
+      ...transferPair(1, 'g1', { desc: 'Account transfer' }),
+      ...transferPair(3, 'g2', { desc: 'Fund transfer from Chinabank to GCash' }),
+      ...transferPair(5, 'g3', { desc: 'Fund transfer from Chinabank to GCash' }),
+      ...transferPair(7, 'g4', { desc: 'Fund transfer from Chinabank to GCash' }),
+    ]
+    const groups = findDuplicateGroups(txns)
+    // One group of 3 per leg's account — the "Fund transfer..." trio —
+    // with "Account transfer" excluded from both, not swept into either.
+    expect(groups).toHaveLength(2)
+    expect(groups.every((g) => g.length === 3)).toBe(true)
+    for (const g of groups) {
+      expect(g.some((t) => t.description === 'Account transfer')).toBe(false)
+    }
+  })
+
+  it('still groups two generic "Account transfer" entries with each other', () => {
+    const txns = [
+      ...transferPair(1, 'g1', { desc: 'Account transfer' }),
+      ...transferPair(3, 'g2', { desc: 'Account transfer' }),
+    ]
+    const groups = findDuplicateGroups(txns)
+    expect(groups).toHaveLength(2)
+    expect(groups.every((g) => g.length === 2)).toBe(true)
   })
 })
 
