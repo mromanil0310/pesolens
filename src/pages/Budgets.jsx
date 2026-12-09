@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react'
 import { Plus, Target, Trash2, Pencil, AlertTriangle, CheckCircle2, Lock } from 'lucide-react'
 import { db } from '../db/db.js'
-import { useTransactions, useCategories, useBudgets, useSubscriptions, useInsurancePolicies, useToast, categoryColor } from '../state/store.jsx'
+import { useTransactions, useCategories, useBudgets, useSubscriptions, useInsurancePolicies, useLoans, useToast, categoryColor } from '../state/store.jsx'
 import { inMonth, spendingByCategory } from '../lib/analytics.js'
-import { effectiveLimit, isLockedBudgetCategory, isAutoBudgetCategory, isLimitLocked } from '../lib/budgets.js'
+import { effectiveLimit, isLockedBudgetCategory, isAutoBudgetCategory, isLimitLocked, AUTO_BUDGET_PAGE_NAME } from '../lib/budgets.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { currentMonthKey, formatMonth } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Progress, CatDot, Badge } from '../components/ui.jsx'
@@ -14,6 +14,7 @@ export default function Budgets() {
   const budgets = useBudgets()
   const subs = useSubscriptions()
   const policies = useInsurancePolicies()
+  const loans = useLoans()
   const toast = useToast()
   const [editing, setEditing] = useState(null)
 
@@ -24,10 +25,10 @@ export default function Budgets() {
     return map
   }, [txns, month])
 
-  if (txns === null || categories === null || budgets === null || subs === null || policies === null) return <Spinner />
+  if (txns === null || categories === null || budgets === null || subs === null || policies === null || loans === null) return <Spinner />
 
   const rows = budgets.map((b) => {
-    const limit = effectiveLimit(b, subs, policies)
+    const limit = effectiveLimit(b, subs, policies, loans)
     const spent = spentByCat.get(b.category) || 0
     const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0
     return { ...b, limit, spent, remaining: limit - spent, pct }
@@ -98,14 +99,14 @@ export default function Budgets() {
       {editing && (
         <BudgetModal budget={editing === 'new' ? null : editing} availableCats={expenseCats}
           allCats={categories.filter((c) => c.kind === 'expense')}
-          subs={subs} policies={policies}
+          subs={subs} policies={policies} loans={loans}
           onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); toast.push(m, 'good') }} />
       )}
     </>
   )
 }
 
-function BudgetModal({ budget, availableCats, allCats, subs, policies, onClose, onSaved }) {
+function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, onClose, onSaved }) {
   const toast = useToast()
   const [category, setCategory] = useState(budget?.category || availableCats[0]?.name || '')
   const [limit, setLimit] = useState(budget ? String(toPesos(budget.limit)) : '')
@@ -113,15 +114,16 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, onClose, 
 
   const auto = isAutoBudgetCategory(category)
   const locked = isLimitLocked(category, !!budget)
-  const autoCents = auto ? effectiveLimit({ category }, subs, policies) : null
+  const autoCents = auto ? effectiveLimit({ category }, subs, policies, loans) : null
   const displayLimit = auto ? String(toPesos(autoCents)) : limit
+  const pageName = AUTO_BUDGET_PAGE_NAME[category] || category
 
   async function save() {
     const cents = auto ? autoCents : toCentavos(limit)
     if (!category) return toast.push('Pick a category.', 'warn')
     if (cents <= 0) {
       return toast.push(
-        auto ? `No ${category.toLowerCase()} tracked yet — add one on the ${category} page first.` : 'Enter a monthly limit.',
+        auto ? `No ${category.toLowerCase()} tracked yet — add one on the ${pageName} page first.` : 'Enter a monthly limit.',
         'warn'
       )
     }
@@ -138,7 +140,7 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, onClose, 
   async function remove() { await db.budgets.delete(budget.id); onSaved('Budget removed.') }
 
   const hint = auto
-    ? `Automatically set from your confirmed ${category} — add or remove one on the ${category} page to change this.`
+    ? `Automatically set from your current monthly dues — add, remove or edit one on the ${pageName} page to change this.`
     : locked
       ? "Rent is a fixed monthly commitment and can't be edited here — delete this budget and set it again if the amount genuinely changed."
       : 'PesoLens warns you as you approach and exceed this amount.'

@@ -42,3 +42,8 @@ export function monthsRemaining(loan) {
   if (!loan.monthlyDue) return 0
   return Math.ceil(remainingAmount(loan) / loan.monthlyDue)
 }
+
+/** Total monthly due across all not-yet-paid-off loans, in centavos. */
+export function totalMonthlyDue(loans) {
+  return (loans || []).filter((l) => !isPaidOff(l)).reduce((a, l) => a + (l.monthlyDue || 0), 0)
+}

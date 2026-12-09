@@ -3,7 +3,7 @@ import { HandCoins, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTria
 import { db, dedupeHash } from '../db/db.js'
 import { deriveType } from '../lib/categorize.js'
 import { useLoans, useAccounts, useToast } from '../state/store.jsx'
-import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining } from '../lib/loans.js'
+import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, totalMonthlyDue } from '../lib/loans.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
@@ -25,7 +25,7 @@ export default function Loans() {
 
   if (loans === null || accounts === null) return <Spinner />
 
-  const totalMonthlyDue = rows.filter((r) => !r.paidOff).reduce((a, r) => a + (r.monthlyDue || 0), 0)
+  const monthlyDue = totalMonthlyDue(loans)
   const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0)
   const overdueCount = rows.filter((r) => r.status === 'overdue').length
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
@@ -42,7 +42,7 @@ export default function Loans() {
       {rows.length > 0 && (
         <div className="grid cols-3 mb">
           <div className="card stat"><span className="label">Total remaining</span><span className="value">{formatPeso(totalRemaining)}</span></div>
-          <div className="card stat"><span className="label">Monthly due</span><span className="value">{formatPeso(totalMonthlyDue)}</span></div>
+          <div className="card stat"><span className="label">Monthly due</span><span className="value">{formatPeso(monthlyDue)}</span></div>
           <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: overdueCount ? 'var(--warn)' : 'var(--good)' }}>{overdueCount} loan{overdueCount === 1 ? '' : 's'}</span></div>
         </div>
       )}
