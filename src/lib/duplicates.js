@@ -126,3 +126,6 @@ export function findDuplicateGroups(transactions) {
 export function groupId(group) {
   return group.map((t) => t.id).sort((a, b) => a - b).join('-')
 }
+
+/** The db.meta key under which "not duplicates — keep all" choices persist. */
+export const DUPLICATE_TRANSACTIONS_DISMISSED_KEY = 'dismissedDuplicateTransactionGroups'

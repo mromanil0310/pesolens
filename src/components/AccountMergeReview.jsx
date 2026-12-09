@@ -1,15 +1,11 @@
 import { useState, useMemo } from 'react'
 import { Merge } from 'lucide-react'
 import { mergeAccounts } from '../db/accountService.js'
-import { useAccounts, useTransactions, useToast } from '../state/store.jsx'
-import { findAccountMergeCandidates } from '../lib/accountDuplicates.js'
+import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
+import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
 import { formatPeso } from '../lib/money.js'
-import { accountBalance, ACCOUNT_TYPES } from '../db/db.js'
+import { accountBalance, ACCOUNT_TYPES, addDismissedGroup } from '../db/db.js'
 import { Modal, Button, EmptyState, Card } from './ui.jsx'
-
-function groupId(group) {
-  return group.map((a) => a.id).sort((a, b) => a - b).join('-')
-}
 
 /**
  * Account-merge review. Shows groups of accounts that look like the same
@@ -23,7 +19,8 @@ export default function AccountMergeReview({ onClose }) {
   const accounts = useAccounts()
   const txns = useTransactions()
   const toast = useToast()
-  const [dismissed, setDismissed] = useState(new Set())
+  const dismissedIds = useMeta(ACCOUNT_MERGE_DISMISSED_KEY, [])
+  const dismissedSet = useMemo(() => new Set(dismissedIds), [dismissedIds])
   const [keepId, setKeepId] = useState({})
 
   const txnsByAccount = useMemo(() => {
@@ -44,7 +41,7 @@ export default function AccountMergeReview({ onClose }) {
     )
   }, [accounts, txnsByAccount])
 
-  const visible = groups.filter((g) => !dismissed.has(groupId(g)))
+  const visible = groups.filter((g) => !dismissedSet.has(groupId(g)))
 
   function keptId(group) {
     return keepId[groupId(group)] ?? group[0].id
@@ -54,15 +51,15 @@ export default function AccountMergeReview({ onClose }) {
     setKeepId((k) => ({ ...k, [groupId(group)]: id }))
   }
 
-  function dismiss(group) {
-    setDismissed((s) => new Set(s).add(groupId(group)))
+  async function dismiss(group) {
+    await addDismissedGroup(ACCOUNT_MERGE_DISMISSED_KEY, groupId(group))
   }
 
   async function merge(group) {
     const keep = keptId(group)
     const others = group.filter((a) => a.id !== keep)
     const { movedCount } = await mergeAccounts(keep, others.map((a) => a.id))
-    dismiss(group)
+    await dismiss(group)
     const moved = movedCount ? ` — ${movedCount} transaction${movedCount === 1 ? '' : 's'} moved` : ''
     toast.push(`Merged ${others.length} account${others.length === 1 ? '' : 's'}${moved}.`, 'good')
   }

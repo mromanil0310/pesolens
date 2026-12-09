@@ -78,3 +78,11 @@ export function findAccountMergeCandidates(accounts) {
   }
   return groups
 }
+
+/** A stable identifier for a merge-candidate group, for React keys and dismissal. */
+export function groupId(group) {
+  return group.map((a) => a.id).sort((a, b) => a - b).join('-')
+}
+
+/** The db.meta key under which "not duplicates — keep all" choices persist. */
+export const ACCOUNT_MERGE_DISMISSED_KEY = 'dismissedAccountMergeGroups'

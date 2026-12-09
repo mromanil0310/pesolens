@@ -144,6 +144,19 @@ export async function setMeta(key, value) {
   return db.meta.put({ key, value })
 }
 
+/**
+ * Add one id to a dismissed-duplicates list stored under `metaKey`, so a
+ * group the user already confirmed is "not a duplicate" (Review duplicates /
+ * Merge duplicates → "keep all") stays dismissed: across reopening the
+ * review modal, and reflected in the page's own "N duplicates" count, not
+ * just hidden for the rest of that one modal session. Safe to call more
+ * than once with the same id.
+ */
+export async function addDismissedGroup(metaKey, groupId) {
+  const current = await getMeta(metaKey, [])
+  if (!current.includes(groupId)) await setMeta(metaKey, [...current, groupId])
+}
+
 // ---- Dedupe hash -----------------------------------------------------------
 
 /** Stable hash used to detect duplicate transactions within the same account. */

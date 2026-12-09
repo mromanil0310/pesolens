@@ -5,8 +5,8 @@ import { findTransferCandidates } from '../lib/transfers.js'
 import { db, dedupeHash } from '../db/db.js'
 import { unpairTransfer, transferLegs, MANUAL_TRANSFER_PREFIX, deleteTransaction } from '../db/transferService.js'
 import DuplicateReview from '../components/DuplicateReview.jsx'
-import { findDuplicateGroups } from '../lib/duplicates.js'
-import { useAccounts, useTransactions, useCategories, useRules, useToast, categoryColor } from '../state/store.jsx'
+import { findDuplicateGroups, groupId, DUPLICATE_TRANSACTIONS_DISMISSED_KEY } from '../lib/duplicates.js'
+import { useAccounts, useTransactions, useCategories, useRules, useToast, useMeta, categoryColor } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { deriveType } from '../lib/categorize.js'
@@ -34,7 +34,11 @@ export default function Transactions() {
 
   const accountName = useMemo(() => new Map((accounts || []).map((a) => [a.id, a.name])), [accounts])
   const transferCount = useMemo(() => findTransferCandidates(txns || [], { dayTolerance: 2 }).length, [txns])
-  const duplicateCount = useMemo(() => findDuplicateGroups(txns || []).length, [txns])
+  const dismissedDuplicateIds = useMeta(DUPLICATE_TRANSACTIONS_DISMISSED_KEY, [])
+  const duplicateCount = useMemo(() => {
+    const dismissedSet = new Set(dismissedDuplicateIds)
+    return findDuplicateGroups(txns || []).filter((g) => !dismissedSet.has(groupId(g))).length
+  }, [txns, dismissedDuplicateIds])
 
   const filtered = useMemo(() => {
     if (!txns) return []

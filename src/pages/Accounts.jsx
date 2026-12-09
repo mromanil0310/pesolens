@@ -2,9 +2,9 @@ import { useState, useMemo } from 'react'
 import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins, Merge } from 'lucide-react'
 import { db, createAccount, accountBalance, isLiability, ACCOUNT_TYPES } from '../db/db.js'
 import { unpairedFields } from '../db/transferService.js'
-import { useAccounts, useTransactions, useToast } from '../state/store.jsx'
+import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
-import { findAccountMergeCandidates } from '../lib/accountDuplicates.js'
+import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
 import AccountMergeReview from '../components/AccountMergeReview.jsx'
 
@@ -16,7 +16,11 @@ export default function Accounts() {
   const toast = useToast()
   const [editing, setEditing] = useState(null) // account object or 'new'
   const [mergingDuplicates, setMergingDuplicates] = useState(false)
-  const mergeCandidateCount = useMemo(() => findAccountMergeCandidates(accounts || []).length, [accounts])
+  const dismissedMergeIds = useMeta(ACCOUNT_MERGE_DISMISSED_KEY, [])
+  const mergeCandidateCount = useMemo(() => {
+    const dismissedSet = new Set(dismissedMergeIds)
+    return findAccountMergeCandidates(accounts || []).filter((g) => !dismissedSet.has(groupId(g))).length
+  }, [accounts, dismissedMergeIds])
 
   const txnsByAccount = useMemo(() => {
     const map = new Map()

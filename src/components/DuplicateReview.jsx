@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react'
 import { Copy, Trash2 } from 'lucide-react'
-import { db } from '../db/db.js'
+import { db, addDismissedGroup } from '../db/db.js'
 import { deleteTransaction } from '../db/transferService.js'
-import { useAccounts, useTransactions, useToast } from '../state/store.jsx'
-import { findDuplicateGroups, groupId } from '../lib/duplicates.js'
+import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
+import { findDuplicateGroups, groupId, DUPLICATE_TRANSACTIONS_DISMISSED_KEY } from '../lib/duplicates.js'
 import { formatPeso } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
 import { Modal, Button, EmptyState, Card } from './ui.jsx'
@@ -20,7 +20,8 @@ export default function DuplicateReview({ onClose }) {
   const accounts = useAccounts()
   const txns = useTransactions()
   const toast = useToast()
-  const [dismissed, setDismissed] = useState(new Set())
+  const dismissedIds = useMeta(DUPLICATE_TRANSACTIONS_DISMISSED_KEY, [])
+  const dismissedSet = useMemo(() => new Set(dismissedIds), [dismissedIds])
   const [keepId, setKeepId] = useState({})
 
   const names = useMemo(() => new Map((accounts || []).map((a) => [a.id, a.name])), [accounts])
@@ -30,7 +31,7 @@ export default function DuplicateReview({ onClose }) {
     // is stable and predictable rather than whatever order Dexie returned.
     return found.map((g) => [...g].sort((a, b) => a.id - b.id))
   }, [txns])
-  const visible = groups.filter((g) => !dismissed.has(groupId(g)))
+  const visible = groups.filter((g) => !dismissedSet.has(groupId(g)))
 
   function keptId(group) {
     return keepId[groupId(group)] ?? group[0].id
@@ -40,8 +41,8 @@ export default function DuplicateReview({ onClose }) {
     setKeepId((k) => ({ ...k, [groupId(group)]: id }))
   }
 
-  function dismiss(group) {
-    setDismissed((s) => new Set(s).add(groupId(group)))
+  async function dismiss(group) {
+    await addDismissedGroup(DUPLICATE_TRANSACTIONS_DISMISSED_KEY, groupId(group))
   }
 
   async function removeOthers(group) {
@@ -50,7 +51,7 @@ export default function DuplicateReview({ onClose }) {
     await db.transaction('rw', db.transactions, async () => {
       for (const t of toRemove) await deleteTransaction(t)
     })
-    dismiss(group)
+    await dismiss(group)
     toast.push(`Removed ${toRemove.length} duplicate${toRemove.length === 1 ? '' : 's'}.`, 'good')
   }
 
