@@ -3,7 +3,7 @@ import { Copy, Trash2 } from 'lucide-react'
 import { db } from '../db/db.js'
 import { deleteTransaction } from '../db/transferService.js'
 import { useAccounts, useTransactions, useToast } from '../state/store.jsx'
-import { findDuplicateGroups, duplicateKey } from '../lib/duplicates.js'
+import { findDuplicateGroups, groupId } from '../lib/duplicates.js'
 import { formatPeso } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
 import { Modal, Button, EmptyState, Card } from './ui.jsx'
@@ -30,19 +30,18 @@ export default function DuplicateReview({ onClose }) {
     // is stable and predictable rather than whatever order Dexie returned.
     return found.map((g) => [...g].sort((a, b) => a.id - b.id))
   }, [txns])
-  const visible = groups.filter((g) => !dismissed.has(duplicateKey(g[0])))
+  const visible = groups.filter((g) => !dismissed.has(groupId(g)))
 
   function keptId(group) {
-    const key = duplicateKey(group[0])
-    return keepId[key] ?? group[0].id
+    return keepId[groupId(group)] ?? group[0].id
   }
 
   function setKept(group, id) {
-    setKeepId((k) => ({ ...k, [duplicateKey(group[0])]: id }))
+    setKeepId((k) => ({ ...k, [groupId(group)]: id }))
   }
 
   function dismiss(group) {
-    setDismissed((s) => new Set(s).add(duplicateKey(group[0])))
+    setDismissed((s) => new Set(s).add(groupId(group)))
   }
 
   async function removeOthers(group) {
@@ -60,7 +59,9 @@ export default function DuplicateReview({ onClose }) {
       footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
       <p className="small muted" style={{ marginTop: -4 }}>
         These transactions share the same account, date, category and description — they may be
-        the same entry more than once. Pick which one to keep in each group before removing the rest.
+        the same entry more than once. (A transfer is matched by its two accounts, amount and date
+        instead, since its description wording often varies — "Fund transfer" vs. "Money transfer"
+        — for the same movement.) Pick which one to keep in each group before removing the rest.
       </p>
 
       {visible.length === 0 ? (
@@ -71,10 +72,11 @@ export default function DuplicateReview({ onClose }) {
         visible.map((group) => {
           const keep = keptId(group)
           return (
-            <Card key={duplicateKey(group[0])} className="mb">
+            <Card key={groupId(group)} className="mb">
               <div className="row between wrap small muted" style={{ marginBottom: 6 }}>
                 <span>
                   <b>{names.get(group[0].accountId) || '—'}</b> · {formatDate(group[0].date)} · {group[0].category}
+                  {group[0].type === 'transfer' && ` · ${formatPeso(Math.abs(group[0].amount))} each`}
                 </span>
                 <span>{group.length} matching entries</span>
               </div>
@@ -86,7 +88,7 @@ export default function DuplicateReview({ onClose }) {
                       <tr key={t.id}>
                         <td>
                           <label className="row" style={{ gap: 6, cursor: 'pointer' }}>
-                            <input type="radio" style={{ width: 'auto' }} name={`keep-${duplicateKey(group[0])}`}
+                            <input type="radio" style={{ width: 'auto' }} name={`keep-${groupId(group)}`}
                               checked={keep === t.id} onChange={() => setKept(group, t.id)} />
                           </label>
                         </td>
