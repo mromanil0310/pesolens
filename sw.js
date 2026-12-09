@@ -13,8 +13,8 @@
  * after first load" could miss the bundles). The 'dev' fallbacks keep the raw
  * file valid when served unbuilt.
  */
-self.__BUILD_HASH__ = 'cac21e0c9d'          // replaced with a content hash at build
-self.__PRECACHE_ASSETS__ = ["./assets/index-F35zWRAm.js","./assets/index-BR887I-Y.css"]        // replaced with the built JS/CSS bundle list
+self.__BUILD_HASH__ = '461a7c3182'          // replaced with a content hash at build
+self.__PRECACHE_ASSETS__ = ["./assets/index-QiStzKFg.js","./assets/index-BR887I-Y.css"]        // replaced with the built JS/CSS bundle list
 const CACHE_VERSION = 'pesolens-' + (self.__BUILD_HASH__ || 'v1')
 const APP_SHELL = './'
 const SHELL_ASSETS = [APP_SHELL, './index.html', './manifest.webmanifest', './icons/favicon.svg', './icons/icon-192.png']
