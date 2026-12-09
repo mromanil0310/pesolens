@@ -143,32 +143,40 @@ export function totalMonthlyCost(subscriptions) {
   return (subscriptions || []).reduce((a, s) => a + monthlyCost(s.amount, s.frequency), 0)
 }
 
+const SUB_PERIOD = { weekly: 7, biweekly: 14 }
+
 /**
- * Matches a subscription's next expected charge to an actual payment, in the
- * same spirit as insurance.js's due matching — but keyed on merchantKey
- * instead of category, since subscriptions don't share one fixed category.
- * Reports paid/overdue/upcoming for display; never advances the stored
- * nextDate itself.
+ * Finds the subscription's most recent real payment (by merchant + amount)
+ * and treats the current cycle as paid when that payment still covers one
+ * full billing period from today. This looks at ALL matching transactions,
+ * not just ones near the stored `nextDate` — that field is set once when a
+ * subscription is confirmed and never refreshed, so a subscription charged
+ * steadily every month (paid on, say, the 6th) stays correctly "Paid" even
+ * though `nextDate` still points at whichever future charge it was first
+ * estimated at. A manually-added subscription has no matching transaction at
+ * all (its merchantKey is synthetic), so it always falls through to the
+ * nextDate-based overdue/upcoming check below — exactly as it should, since
+ * there's nothing to confirm it was actually paid.
  */
-export function subscriptionDue(sub, txns, { dayTolerance = 10, amountTolerance = 0.15, today = todayISO() } = {}) {
+export function subscriptionDue(sub, txns, { amountTolerance = 0.15, today = todayISO() } = {}) {
   if (!sub?.nextDate) return null
   const candidates = (txns || []).filter((t) =>
     t.amount < 0 &&
     t.type !== 'transfer' &&
-    merchantKey(t.originalDescription || t.description) === sub.merchantKey
+    merchantKey(t.originalDescription || t.description) === sub.merchantKey &&
+    (sub.amount <= 0 || Math.abs(Math.abs(t.amount) - sub.amount) / sub.amount <= amountTolerance)
   )
-  let best = null
-  for (const t of candidates) {
-    const amt = Math.abs(t.amount)
-    if (sub.amount > 0 && Math.abs(amt - sub.amount) / sub.amount > amountTolerance) continue
-    const gap = daysBetween(sub.nextDate, t.date)
-    if (gap > dayTolerance) continue
-    if (!best || gap < best.gap) best = { txn: t, gap }
+  if (candidates.length > 0) {
+    const last = candidates.reduce((a, b) => (a.date > b.date ? a : b))
+    const coveredThrough = estimateNext(last.date, { frequency: sub.frequency, period: SUB_PERIOD[sub.frequency] })
+    if (coveredThrough > today) {
+      return { dueDate: coveredThrough, status: 'paid', transaction: last }
+    }
   }
   return {
     dueDate: sub.nextDate,
-    status: best ? 'paid' : (sub.nextDate < today ? 'overdue' : 'upcoming'),
-    transaction: best?.txn || null,
+    status: sub.nextDate < today ? 'overdue' : 'upcoming',
+    transaction: null,
   }
 }
 

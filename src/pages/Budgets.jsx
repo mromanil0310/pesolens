@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Plus, Target, Trash2, Pencil, AlertTriangle, CheckCircle2, Lock } from 'lucide-react'
 import { db } from '../db/db.js'
-import { useTransactions, useCategories, useBudgets, useSubscriptions, useInsurancePolicies, useLoans, useToast, categoryColor } from '../state/store.jsx'
+import { useTransactions, useCategories, useBudgets, useSubscriptions, useInsurancePolicies, useLoans, useAccounts, useToast, categoryColor } from '../state/store.jsx'
 import { inMonth, spendingByCategory } from '../lib/analytics.js'
 import { effectiveLimit, isLockedBudgetCategory, isAutoBudgetCategory, isLimitLocked, AUTO_BUDGET_PAGE_NAME } from '../lib/budgets.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
@@ -15,6 +15,7 @@ export default function Budgets() {
   const subs = useSubscriptions()
   const policies = useInsurancePolicies()
   const loans = useLoans()
+  const accounts = useAccounts()
   const toast = useToast()
   const [editing, setEditing] = useState(null)
 
@@ -25,10 +26,10 @@ export default function Budgets() {
     return map
   }, [txns, month])
 
-  if (txns === null || categories === null || budgets === null || subs === null || policies === null || loans === null) return <Spinner />
+  if (txns === null || categories === null || budgets === null || subs === null || policies === null || loans === null || accounts === null) return <Spinner />
 
   const rows = budgets.map((b) => {
-    const limit = effectiveLimit(b, subs, policies, loans)
+    const limit = effectiveLimit(b, subs, policies, loans, accounts, txns)
     const spent = spentByCat.get(b.category) || 0
     const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0
     return { ...b, limit, spent, remaining: limit - spent, pct }
@@ -88,6 +89,9 @@ export default function Budgets() {
                     </span>
                     <span className="muted">{r.pct}%</span>
                   </div>
+                  {r.category === 'Debt Payments' && (
+                    <div className="small muted mt-sm">Loan payments (Loans page) + credit card balances owed (Accounts page).</div>
+                  )}
                 </Card>
               )
             })}
@@ -99,14 +103,14 @@ export default function Budgets() {
       {editing && (
         <BudgetModal budget={editing === 'new' ? null : editing} availableCats={expenseCats}
           allCats={categories.filter((c) => c.kind === 'expense')}
-          subs={subs} policies={policies} loans={loans}
+          subs={subs} policies={policies} loans={loans} accounts={accounts} txns={txns}
           onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); toast.push(m, 'good') }} />
       )}
     </>
   )
 }
 
-function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, onClose, onSaved }) {
+function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, accounts, txns, onClose, onSaved }) {
   const toast = useToast()
   const [category, setCategory] = useState(budget?.category || availableCats[0]?.name || '')
   const [limit, setLimit] = useState(budget ? String(toPesos(budget.limit)) : '')
@@ -114,7 +118,7 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, on
 
   const auto = isAutoBudgetCategory(category)
   const locked = isLimitLocked(category, !!budget)
-  const autoCents = auto ? effectiveLimit({ category }, subs, policies, loans) : null
+  const autoCents = auto ? effectiveLimit({ category }, subs, policies, loans, accounts, txns) : null
   const displayLimit = auto ? String(toPesos(autoCents)) : limit
   const pageName = AUTO_BUDGET_PAGE_NAME[category] || category
 
@@ -123,7 +127,11 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, on
     if (!category) return toast.push('Pick a category.', 'warn')
     if (cents <= 0) {
       return toast.push(
-        auto ? `No ${category.toLowerCase()} tracked yet — add one on the ${pageName} page first.` : 'Enter a monthly limit.',
+        auto
+          ? category === 'Debt Payments'
+            ? 'No debt tracked yet — add a loan on the Loans page or a credit card on the Accounts page first.'
+            : `No ${category.toLowerCase()} tracked yet — add one on the ${pageName} page first.`
+          : 'Enter a monthly limit.',
         'warn'
       )
     }
@@ -140,7 +148,9 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, on
   async function remove() { await db.budgets.delete(budget.id); onSaved('Budget removed.') }
 
   const hint = auto
-    ? `Automatically set from your current monthly dues — add, remove or edit one on the ${pageName} page to change this.`
+    ? category === 'Debt Payments'
+      ? 'Automatically set from your Loans page\'s monthly dues plus your credit cards\' balances owed (Accounts page) — change those there, not here.'
+      : `Automatically set from your current monthly dues — add, remove or edit one on the ${pageName} page to change this.`
     : locked
       ? "Rent is a fixed monthly commitment and can't be edited here — delete this budget and set it again if the amount genuinely changed."
       : 'PesoLens warns you as you approach and exceed this amount.'

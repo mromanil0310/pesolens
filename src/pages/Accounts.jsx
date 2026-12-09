@@ -99,7 +99,7 @@ export default function Accounts() {
 
           <AccountList title="Cash, wallets & savings" list={assets} onEdit={setEditing} />
           {liabilities.length > 0 && <div className="mt" />}
-          {liabilities.length > 0 && <AccountList title="Credit cards & loans" list={liabilities} onEdit={setEditing} liability />}
+          {liabilities.length > 0 && <AccountList title="Credit cards" list={liabilities} onEdit={setEditing} liability />}
           {subscriptionItems.length > 0 && <div className="mt" />}
           {subscriptionItems.length > 0 && (
             <ObligationList title="Subscriptions" icon={Repeat} list={subscriptionItems} onOpen={() => navigate('/subscriptions')} />

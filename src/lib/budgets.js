@@ -1,18 +1,24 @@
 // budgets.js — which budget categories are "mandatory and fixed" rather than a
 // number the user tweaks.
 //
-// Subscriptions, Insurance and Debt Payments (loans) already have their own
-// trackers (the Subscriptions, Insurance and Loans pages) with real monthly
+// Subscriptions, Insurance and Debt Payments already have their own trackers
+// (the Subscriptions, Insurance, Loans and Accounts pages) with real monthly
 // totals, so their budget limit is always computed live from that data — the
 // stored `limit` on the budget row is never the source of truth, and the
 // user can't type a different number here; change the amount on the owning
 // page instead. Rent has no such tracker, so it works differently: the user
 // sets it once when the budget is created, then it's locked — a real lease
 // amount shouldn't silently drift from an accidental edit.
+//
+// Debt Payments specifically covers two sources: fixed-installment loans
+// (the Loans page) AND credit cards (amount currently owed, from Accounts) —
+// a credit card has no separate "monthly due" field of its own, so its full
+// outstanding balance is what's budgeted to pay down.
 
 import { totalMonthlyCost } from './subscriptions.js'
 import { monthlyCost as insuranceMonthlyCost } from './insurance.js'
 import { totalMonthlyDue as loansMonthlyDue } from './loans.js'
+import { accountBalance } from '../db/db.js'
 
 /** Categories whose limit is always computed from live data, never typed in. */
 export const AUTO_BUDGET_CATEGORIES = ['Subscriptions', 'Insurance', 'Debt Payments']
@@ -22,6 +28,18 @@ export const LOCKED_BUDGET_CATEGORIES = ['Rent', ...AUTO_BUDGET_CATEGORIES]
 
 /** The page that owns each auto category's amount, for UI hints. */
 export const AUTO_BUDGET_PAGE_NAME = { Subscriptions: 'Subscriptions', Insurance: 'Insurance', 'Debt Payments': 'Loans' }
+
+/** Total currently owed across credit-card accounts, in centavos. */
+export function totalCreditCardDebt(accounts, txns) {
+  const byAccount = new Map()
+  for (const t of txns || []) {
+    if (!byAccount.has(t.accountId)) byAccount.set(t.accountId, [])
+    byAccount.get(t.accountId).push(t)
+  }
+  return (accounts || [])
+    .filter((a) => a.type === 'credit')
+    .reduce((sum, a) => sum + Math.max(0, accountBalance(a, byAccount.get(a.id) || [])), 0)
+}
 
 export function isAutoBudgetCategory(category) {
   return AUTO_BUDGET_CATEGORIES.includes(category)
@@ -45,10 +63,10 @@ export function isLimitLocked(category, isExisting) {
 /**
  * The limit actually used for a budget row. For an auto category this
  * ignores the stored value and computes it fresh from the live subscriptions/
- * insurance/loans data; any other category (including a locked-but-manual
- * one like Rent) just uses what's stored.
+ * insurance/loans/accounts data; any other category (including a
+ * locked-but-manual one like Rent) just uses what's stored.
  */
-export function effectiveLimit(budget, subscriptions, insurancePolicies, loans) {
+export function effectiveLimit(budget, subscriptions, insurancePolicies, loans, accounts, txns) {
   if (budget.category === 'Subscriptions') {
     const confirmed = (subscriptions || []).filter((s) => s.status === 'confirmed')
     return Math.round(totalMonthlyCost(confirmed))
@@ -59,7 +77,7 @@ export function effectiveLimit(budget, subscriptions, insurancePolicies, loans) 
     )
   }
   if (budget.category === 'Debt Payments') {
-    return Math.round(loansMonthlyDue(loans))
+    return Math.round(loansMonthlyDue(loans) + totalCreditCardDebt(accounts, txns))
   }
   return budget.limit
 }

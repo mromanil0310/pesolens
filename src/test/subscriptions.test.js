@@ -85,36 +85,54 @@ describe('monthlyCost / totalMonthlyCost', () => {
 })
 
 describe('subscriptionDue', () => {
-  const sub = { merchantKey: 'netflix', amount: 54900, nextDate: '2026-03-10' }
+  const sub = { merchantKey: 'netflix', amount: 54900, frequency: 'monthly', nextDate: '2027-01-06' }
 
-  it('matches a same-merchant, same-amount transaction near the due date as paid', () => {
-    const txns = [{ date: '2026-03-11', amount: -54900, description: 'NETFLIX', type: 'expense' }]
-    const due = subscriptionDue(sub, txns, { today: '2026-03-15' })
+  it('is paid when the most recent matching payment still covers today, even if it is far from the stored nextDate', () => {
+    // QA case: nextDate is next month's estimate, but this month's charge (well
+    // outside any small day-tolerance window around nextDate) already landed.
+    const txns = [{ date: '2026-12-06', amount: -54900, description: 'NETFLIX', type: 'expense' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-12-09' })
     expect(due.status).toBe('paid')
     expect(due.transaction.description).toBe('NETFLIX')
+    expect(due.dueDate).toBe('2027-01-06')
+  })
+
+  it('falls back to nextDate once the last payment no longer covers today', () => {
+    const txns = [{ date: '2026-10-06', amount: -54900, description: 'NETFLIX', type: 'expense' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-12-09' })
+    expect(due.status).toBe('upcoming') // nextDate 2027-01-06 hasn't passed either
+    expect(due.transaction).toBeNull()
+  })
+
+  it('a manually-added subscription (synthetic merchantKey) never matches a real transaction', () => {
+    const manual = { merchantKey: 'manual-claude', amount: 150000, frequency: 'monthly', nextDate: '2026-12-26' }
+    const txns = [{ date: '2026-11-26', amount: -150000, description: 'ANTHROPIC CLAUDE', type: 'expense' }]
+    const due = subscriptionDue(manual, txns, { today: '2026-12-09' })
+    expect(due.transaction).toBeNull()
+    expect(due.status).toBe('upcoming')
   })
 
   it('ignores a transaction from a different merchant even if amount/date match', () => {
-    const txns = [{ date: '2026-03-11', amount: -54900, description: 'SPOTIFY', type: 'expense' }]
-    const due = subscriptionDue(sub, txns, { today: '2026-03-15' })
+    const txns = [{ date: '2026-12-06', amount: -54900, description: 'SPOTIFY', type: 'expense' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-12-09' })
     expect(due.transaction).toBeNull()
   })
 
   it('ignores a transfer even if merchant/amount/date match', () => {
-    const txns = [{ date: '2026-03-11', amount: -54900, description: 'NETFLIX', type: 'transfer' }]
-    const due = subscriptionDue(sub, txns, { today: '2026-03-15' })
+    const txns = [{ date: '2026-12-06', amount: -54900, description: 'NETFLIX', type: 'transfer' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-12-09' })
     expect(due.transaction).toBeNull()
   })
 
   it('rejects an amount more than 15% off', () => {
-    const txns = [{ date: '2026-03-10', amount: -70000, description: 'NETFLIX', type: 'expense' }]
-    const due = subscriptionDue(sub, txns, { today: '2026-03-15' })
+    const txns = [{ date: '2026-12-06', amount: -70000, description: 'NETFLIX', type: 'expense' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-12-09' })
     expect(due.transaction).toBeNull()
   })
 
   it('an unmatched past due is overdue; an unmatched future due is upcoming', () => {
-    expect(subscriptionDue(sub, [], { today: '2026-03-15' }).status).toBe('overdue')
-    expect(subscriptionDue({ ...sub, nextDate: '2026-04-01' }, [], { today: '2026-03-15' }).status).toBe('upcoming')
+    expect(subscriptionDue({ ...sub, nextDate: '2026-12-01' }, [], { today: '2026-12-09' }).status).toBe('overdue')
+    expect(subscriptionDue(sub, [], { today: '2026-12-09' }).status).toBe('upcoming')
   })
 
   it('returns null without a next date', () => {

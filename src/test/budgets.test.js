@@ -1,7 +1,7 @@
 import { describe, it, expect } from '../testkit/expect.js'
 import {
   AUTO_BUDGET_CATEGORIES, LOCKED_BUDGET_CATEGORIES,
-  isAutoBudgetCategory, isLockedBudgetCategory, isLimitLocked, effectiveLimit,
+  isAutoBudgetCategory, isLockedBudgetCategory, isLimitLocked, effectiveLimit, totalCreditCardDebt,
 } from '../lib/budgets.js'
 
 describe('fixed budget categories', () => {
@@ -84,6 +84,21 @@ describe('effectiveLimit', () => {
     expect(effectiveLimit(budget, [], [], loans)).toBe(50000)
   })
 
+  it('Debt Payments adds credit cards\' current amount owed on top of loan dues', () => {
+    const budget = { category: 'Debt Payments', limit: 1 }
+    const loans = [{ originalAmount: 1000000, monthlyDue: 50000, monthsPaid: 0 }]
+    const accounts = [
+      { id: 1, type: 'credit', openingBalance: 300000 },
+      { id: 2, type: 'savings', openingBalance: 999999 }, // not a credit card — excluded
+    ]
+    const txns = [{ accountId: 1, amount: -5000 }] // a purchase increases what's owed
+    expect(effectiveLimit(budget, [], [], loans, accounts, txns)).toBe(50000 + 305000)
+  })
+
+  it('Debt Payments with no loans and no credit cards is 0', () => {
+    expect(effectiveLimit({ category: 'Debt Payments', limit: 1 }, [], [], [], [], [])).toBe(0)
+  })
+
   it('Rent and any other category use the stored limit as-is', () => {
     expect(effectiveLimit({ category: 'Rent', limit: 1500000 }, [], [], [])).toBe(1500000)
     expect(effectiveLimit({ category: 'Groceries', limit: 800000 }, [], [], [])).toBe(800000)
@@ -92,5 +107,32 @@ describe('effectiveLimit', () => {
   it('an auto category with nothing tracked yet is 0, not the stored limit', () => {
     expect(effectiveLimit({ category: 'Subscriptions', limit: 500000 }, [], [], [])).toBe(0)
     expect(effectiveLimit({ category: 'Debt Payments', limit: 500000 }, [], [], [])).toBe(0)
+  })
+})
+
+describe('totalCreditCardDebt', () => {
+  it('sums only credit-card accounts\' current amount owed', () => {
+    const accounts = [
+      { id: 1, type: 'credit', openingBalance: 100000 },
+      { id: 2, type: 'credit', openingBalance: 50000 },
+      { id: 3, type: 'loan', openingBalance: 999999 }, // not a credit card
+      { id: 4, type: 'savings', openingBalance: 999999 },
+    ]
+    const txns = [
+      { accountId: 1, amount: -10000 }, // a purchase increases debt owed
+      { accountId: 2, amount: 20000 }, // a payment reduces debt owed
+    ]
+    expect(totalCreditCardDebt(accounts, txns)).toBe(110000 + 30000)
+  })
+
+  it('never goes negative for a card paid down below its opening balance', () => {
+    const accounts = [{ id: 1, type: 'credit', openingBalance: 10000 }]
+    const txns = [{ accountId: 1, amount: 50000 }]
+    expect(totalCreditCardDebt(accounts, txns)).toBe(0)
+  })
+
+  it('handles empty or missing input', () => {
+    expect(totalCreditCardDebt([], [])).toBe(0)
+    expect(totalCreditCardDebt(undefined, undefined)).toBe(0)
   })
 })
