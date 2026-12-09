@@ -1,0 +1,229 @@
+import { useState, useMemo } from 'react'
+import { HandCoins, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTriangle, Wallet } from 'lucide-react'
+import { db, dedupeHash } from '../db/db.js'
+import { deriveType } from '../lib/categorize.js'
+import { useLoans, useAccounts, useToast } from '../state/store.jsx'
+import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining } from '../lib/loans.js'
+import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
+import { formatDate, todayISO } from '../lib/format.js'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+
+export default function Loans() {
+  const loans = useLoans()
+  const accounts = useAccounts()
+  const toast = useToast()
+  const [editing, setEditing] = useState(null)
+  const [payingLoan, setPayingLoan] = useState(null)
+
+  const rows = useMemo(() => {
+    if (!loans) return []
+    return loans.map((l) => ({
+      ...l, remaining: remainingAmount(l), paidOff: isPaidOff(l),
+      due: nextDueDate(l), status: loanStatus(l), monthsLeft: monthsRemaining(l),
+    }))
+  }, [loans])
+
+  if (loans === null || accounts === null) return <Spinner />
+
+  const totalMonthlyDue = rows.filter((r) => !r.paidOff).reduce((a, r) => a + (r.monthlyDue || 0), 0)
+  const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0)
+  const overdueCount = rows.filter((r) => r.status === 'overdue').length
+  const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
+
+  async function remove(id) { await db.loans.delete(id); toast.push('Loan removed.', 'good') }
+
+  return (
+    <>
+      <div className="page-head row between wrap">
+        <div><h1>Loans</h1><p>Personal loans, auto loans and other fixed-installment debts.</p></div>
+        <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add loan</Button>
+      </div>
+
+      {rows.length > 0 && (
+        <div className="grid cols-3 mb">
+          <div className="card stat"><span className="label">Total remaining</span><span className="value">{formatPeso(totalRemaining)}</span></div>
+          <div className="card stat"><span className="label">Monthly due</span><span className="value">{formatPeso(totalMonthlyDue)}</span></div>
+          <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: overdueCount ? 'var(--warn)' : 'var(--good)' }}>{overdueCount} loan{overdueCount === 1 ? '' : 's'}</span></div>
+        </div>
+      )}
+
+      <Card title="Your loans">
+        {rows.length === 0 ? (
+          <EmptyState icon={<HandCoins size={26} />} title="No loans tracked yet"
+            action={<Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add your first loan</Button>}>
+            Add a personal loan, auto loan or other fixed-installment debt, and PesoLens will track the remaining balance for you.
+          </EmptyState>
+        ) : (
+          <div className="grid cols-2">
+            {rows.map((r) => (
+              <Card key={r.id}>
+                <div className="row between">
+                  <span style={{ fontWeight: 650 }}>{r.name}</span>
+                  <button className="icon-btn" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
+                </div>
+                {r.lender && <div className="small muted mt-sm">{r.lender}</div>}
+                <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
+                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: r.remaining > 0 ? 'var(--danger)' : 'var(--navy-900)' }}>{formatPeso(r.remaining)}</span>
+                  <span className="small muted">remaining · {formatPeso(r.monthlyDue)}/mo</span>
+                </div>
+                <div className="small muted mt-sm">{r.monthsPaid} month{r.monthsPaid === 1 ? '' : 's'} paid{r.monthsLeft ? ` · ${r.monthsLeft} to go` : ''}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</div>
+                <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  {r.paidOff ? (
+                    <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid off</Badge>
+                  ) : r.status === 'overdue' ? (
+                    <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(r.due)}</Badge>
+                  ) : r.due ? (
+                    <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(r.due)}</Badge>
+                  ) : (
+                    <span className="small muted">No due date set.</span>
+                  )}
+                  {!r.paidOff && (
+                    <Button size="sm" variant="ghost" onClick={() => setPayingLoan(r)}>
+                      <Wallet size={14} /> Record payment
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </Card>
+      <p className="small muted mt">Remaining amount is always Loaned Amount minus (Monthly Due × Months Paid) — it updates the moment months paid changes.</p>
+
+      {editing && (
+        <LoanModal loan={editing === 'new' ? null : editing} accounts={accounts}
+          onClose={() => setEditing(null)}
+          onSaved={(msg) => { setEditing(null); toast.push(msg, 'good') }} />
+      )}
+      {payingLoan && (
+        <RecordPaymentModal loan={payingLoan} accounts={accounts}
+          onClose={() => setPayingLoan(null)}
+          onSaved={() => { setPayingLoan(null); toast.push('Payment recorded.', 'good') }} />
+      )}
+    </>
+  )
+}
+
+/**
+ * Records an actual money-out transaction for a loan's next installment —
+ * prefilled with the fixed monthly due but editable, so interest or other
+ * charges can be folded into what's actually paid — and bumps "months paid"
+ * by one, since this installment is now accounted for. "Months paid" stays
+ * directly editable in LoanModal too, for backfilling history that predates
+ * the app.
+ */
+function RecordPaymentModal({ loan, accounts, onClose, onSaved }) {
+  const toast = useToast()
+  const [amount, setAmount] = useState(String(toPesos(loan.monthlyDue)))
+  const [date, setDate] = useState(todayISO())
+  const [accountId, setAccountId] = useState(loan.accountId ? String(loan.accountId) : String(accounts[0]?.id || ''))
+  const [notes, setNotes] = useState('')
+
+  async function save() {
+    const cents = toCentavos(amount)
+    if (cents <= 0) return toast.push('Enter how much was paid.', 'warn')
+    if (!accountId) return toast.push('Choose which account paid this.', 'warn')
+    const signed = -Math.abs(cents)
+    const description = `${loan.name} installment`
+    await db.transaction('rw', db.transactions, db.loans, async () => {
+      await db.transactions.add({
+        date, postingDate: date, description, originalDescription: description, originalAmount: signed,
+        amount: signed, category: 'Debt Payments', type: deriveType({ amount: signed, category: 'Debt Payments', isTransfer: false }),
+        notes: notes.trim(), accountId: Number(accountId), merchant: '', currency: 'PHP', reference: '',
+        importSource: 'Manual', importBatchId: null, transferGroupId: null,
+        dedupeHash: dedupeHash({ accountId: Number(accountId), date, amount: signed, description }),
+        reviewed: 1, isSample: 0, createdAt: Date.now(),
+      })
+      await db.loans.update(loan.id, { monthsPaid: (loan.monthsPaid || 0) + 1 })
+    })
+    onSaved()
+  }
+
+  return (
+    <Modal title="Record payment" onClose={onClose}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
+      <p className="small muted" style={{ marginTop: -4 }}>
+        For {loan.name}'s next installment. Fixed monthly due is {formatPeso(loan.monthlyDue)} —
+        adjust the amount if interest or another charge applies. Saving marks one more month paid.
+      </p>
+      <div className="inline-fields">
+        <Field label="Amount paid (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
+        <Field label="Date paid"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      </div>
+      <Field label="Paid from account"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select></Field>
+      <Field label="Notes (optional)"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. includes ₱200 interest" /></Field>
+    </Modal>
+  )
+}
+
+function LoanModal({ loan, accounts, onClose, onSaved }) {
+  const toast = useToast()
+  const [name, setName] = useState(loan?.name || '')
+  const [lender, setLender] = useState(loan?.lender || '')
+  const [originalAmount, setOriginalAmount] = useState(loan ? String(toPesos(loan.originalAmount)) : '')
+  const [monthlyDue, setMonthlyDue] = useState(loan ? String(toPesos(loan.monthlyDue)) : '')
+  const [monthsPaid, setMonthsPaid] = useState(loan ? String(loan.monthsPaid || 0) : '0')
+  const [startDate, setStartDate] = useState(loan?.startDate || todayISO())
+  const [endDate, setEndDate] = useState(loan?.endDate || '')
+  const [accountId, setAccountId] = useState(loan?.accountId ? String(loan.accountId) : '')
+  const [notes, setNotes] = useState(loan?.notes || '')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  async function save() {
+    if (!name.trim()) return toast.push('Enter a name for this loan.', 'warn')
+    const originalCents = toCentavos(originalAmount)
+    if (originalCents <= 0) return toast.push('Enter the original loaned amount.', 'warn')
+    const monthlyCents = toCentavos(monthlyDue)
+    if (monthlyCents <= 0) return toast.push('Enter the fixed monthly due.', 'warn')
+    const paid = Math.max(0, Math.round(Number(monthsPaid) || 0))
+    if (!endDate) return toast.push('Pick the payment end date.', 'warn')
+    const record = {
+      name: name.trim(), lender: lender.trim(), originalAmount: originalCents, monthlyDue: monthlyCents,
+      monthsPaid: paid, startDate: startDate || null, endDate, accountId: accountId ? Number(accountId) : null,
+      notes: notes.trim(),
+    }
+    if (loan) {
+      await db.loans.update(loan.id, record)
+      onSaved('Loan updated.')
+    } else {
+      await db.loans.add({ ...record, isSample: 0, createdAt: Date.now() })
+      onSaved('Loan added.')
+    }
+  }
+  async function remove() { await db.loans.delete(loan.id); onSaved('Loan removed.') }
+
+  return (
+    <Modal title={loan ? 'Edit loan' : 'Add loan'} onClose={onClose}
+      footer={<>
+        {loan && (confirmDelete
+          ? <Button variant="danger" onClick={remove}><Trash2 size={16} /> Confirm delete</Button>
+          : <Button variant="danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete</Button>)}
+        <span className="spacer" />
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="primary" onClick={save}>{loan ? 'Save' : 'Add'}</Button>
+      </>}>
+      <div className="inline-fields">
+        <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Car Loan" autoFocus /></Field>
+        <Field label="Lender (optional)"><input value={lender} onChange={(e) => setLender(e.target.value)} placeholder="e.g. BPI Auto Loan" /></Field>
+      </div>
+      <div className="inline-fields">
+        <Field label="Original loaned amount (₱)"><input inputMode="decimal" value={originalAmount} onChange={(e) => setOriginalAmount(e.target.value)} placeholder="500000" /></Field>
+        <Field label="Fixed monthly due (₱)"><input inputMode="decimal" value={monthlyDue} onChange={(e) => setMonthlyDue(e.target.value)} placeholder="12000" /></Field>
+      </div>
+      <div className="inline-fields">
+        <Field label="Months paid" hint="Remaining amount is recalculated from this automatically."><input inputMode="numeric" value={monthsPaid} onChange={(e) => setMonthsPaid(e.target.value)} placeholder="0" /></Field>
+        <Field label="Payment end date"><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
+      </div>
+      <div className="inline-fields">
+        <Field label="First due date (optional)" hint="Used to work out the next due date."><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
+        <Field label="Paid from account (optional)"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+          <option value="">Any account</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select></Field>
+      </div>
+      <Field label="Notes (optional)"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+    </Modal>
+  )
+}

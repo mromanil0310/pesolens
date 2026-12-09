@@ -61,6 +61,11 @@ export function applySchema(instance) {
     await trans.table('transactions').toCollection().modify((t) => { if (!t.uid) t.uid = generateUid() })
   })
 
+  // v4 adds loans (fixed-installment debts) — see src/lib/loans.js.
+  instance.version(4).stores({
+    loans: '++id, isSample',
+  })
+
   // Every NEW account/transaction gets a uid automatically, from any insertion
   // path (add, bulkAdd, inside a db.transaction(...) block) — so individual
   // call sites (import commit, manual entry, transfer legs, sample-data seed)
@@ -173,10 +178,11 @@ export function dedupeHash({ accountId, date, amount, description }) {
 
 /** Remove only sample/demo data, leaving the user's real records intact. */
 export async function clearSampleData() {
-  await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, async () => {
+  await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, db.loans, async () => {
     await db.transactions.where('isSample').equals(1).delete()
     await db.subscriptions.where('isSample').equals(1).delete()
     await db.insurancePolicies.where('isSample').equals(1).delete()
+    await db.loans.where('isSample').equals(1).delete()
     await db.accounts.where('isSample').equals(1).delete()
   })
   await setMeta('sampleLoaded', false)
@@ -186,7 +192,7 @@ export async function clearSampleData() {
 export async function deleteAllData() {
   await db.transaction(
     'rw',
-    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.importBatches, db.meta],
+    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.loans, db.importBatches, db.meta],
     async () => {
       await Promise.all([
         db.accounts.clear(),
@@ -196,6 +202,7 @@ export async function deleteAllData() {
         db.budgets.clear(),
         db.subscriptions.clear(),
         db.insurancePolicies.clear(),
+        db.loans.clear(),
         db.importBatches.clear(),
         db.meta.clear(),
       ])

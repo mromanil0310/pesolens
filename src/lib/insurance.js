@@ -55,16 +55,20 @@ export function annualCost(premiumAmount, frequency) {
 
 /**
  * Every due date for a policy between `fromISO` and `toISO` (inclusive),
- * anchored at `policy.startDate` and stepped at `policy.frequency`. Bounded so
- * a bad input (e.g. a frequency that never advances) can't loop forever.
+ * anchored at `policy.startDate` and stepped at `policy.frequency`. Clipped to
+ * `policy.endDate` when the policy has one — no dues are generated past it.
+ * Bounded so a bad input (e.g. a frequency that never advances) can't loop
+ * forever.
  */
 export function dueDatesInRange(policy, fromISO, toISO) {
   if (!policy?.startDate || !fromISO || !toISO || fromISO > toISO) return []
+  const effectiveTo = policy.endDate && policy.endDate < toISO ? policy.endDate : toISO
+  if (fromISO > effectiveTo) return []
   const dates = []
   let d = policy.startDate
   let guard = 0
   while (d < fromISO && guard < 2000) { d = advance(d, policy.frequency); guard++ }
-  while (d <= toISO && guard < 4000) { dates.push(d); d = advance(d, policy.frequency); guard++ }
+  while (d <= effectiveTo && guard < 4000) { dates.push(d); d = advance(d, policy.frequency); guard++ }
   return dates
 }
 

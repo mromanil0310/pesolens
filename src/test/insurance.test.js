@@ -51,6 +51,23 @@ describe('dueDatesInRange', () => {
   it('returns nothing without a start date', () => {
     expect(dueDatesInRange({ frequency: 'monthly' }, '2026-01-01', '2026-02-01')).toEqual([])
   })
+
+  it('stops generating dues past an optional end date', () => {
+    const policy = { startDate: '2026-01-10', frequency: 'monthly', endDate: '2026-02-15' }
+    const dues = dueDatesInRange(policy, '2026-01-01', '2026-04-01')
+    expect(dues).toEqual(['2026-01-10', '2026-02-10'])
+  })
+
+  it('returns nothing when the range starts after the end date', () => {
+    const policy = { startDate: '2026-01-10', frequency: 'monthly', endDate: '2026-02-15' }
+    expect(dueDatesInRange(policy, '2026-03-01', '2026-04-01')).toEqual([])
+  })
+
+  it('an end date that is still ahead of the range has no effect', () => {
+    const policy = { startDate: '2026-01-10', frequency: 'monthly', endDate: '2030-01-01' }
+    const dues = dueDatesInRange(policy, '2026-01-01', '2026-03-01')
+    expect(dues).toEqual(['2026-01-10', '2026-02-10'])
+  })
 })
 
 describe('matchDuesToPayments', () => {

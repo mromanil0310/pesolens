@@ -28,6 +28,10 @@ export function useInsurancePolicies() {
   return useLiveQuery(() => db.insurancePolicies.toArray(), [], null)
 }
 
+export function useLoans() {
+  return useLiveQuery(() => db.loans.toArray(), [], null)
+}
+
 export function useRules() {
   return useLiveQuery(() => db.rules.toArray(), [], null)
 }

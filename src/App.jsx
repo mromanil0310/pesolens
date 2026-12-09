@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, ReceiptText, Wallet, Target, Repeat, Shield, BarChart3, Settings as SettingsIcon,
+  LayoutDashboard, ReceiptText, Wallet, Target, Repeat, Shield, HandCoins, BarChart3, Settings as SettingsIcon,
   Upload, MoreHorizontal,
 } from 'lucide-react'
 import Dashboard from './pages/Dashboard.jsx'
@@ -10,6 +10,7 @@ import Accounts from './pages/Accounts.jsx'
 import Budgets from './pages/Budgets.jsx'
 import Subscriptions from './pages/Subscriptions.jsx'
 import Insurance from './pages/Insurance.jsx'
+import Loans from './pages/Loans.jsx'
 import Reports from './pages/Reports.jsx'
 import SettingsPage from './pages/Settings.jsx'
 import Import from './pages/Import.jsx'
@@ -21,6 +22,7 @@ const NAV = [
   { to: '/budgets', label: 'Budgets', icon: Target },
   { to: '/subscriptions', label: 'Subscriptions', icon: Repeat },
   { to: '/insurance', label: 'Insurance', icon: Shield },
+  { to: '/loans', label: 'Loans', icon: HandCoins },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
@@ -75,6 +77,7 @@ export default function App() {
             <Route path="/budgets" element={<Budgets />} />
             <Route path="/subscriptions" element={<Subscriptions />} />
             <Route path="/insurance" element={<Insurance />} />
+            <Route path="/loans" element={<Loans />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />

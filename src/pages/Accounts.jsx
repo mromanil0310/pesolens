@@ -1,18 +1,26 @@
 import { useState, useMemo } from 'react'
-import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins, Merge } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins, Merge, Repeat, Shield } from 'lucide-react'
 import { db, createAccount, accountBalance, isLiability, ACCOUNT_TYPES } from '../db/db.js'
 import { unpairedFields } from '../db/transferService.js'
-import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
+import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, useToast, useMeta } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
+import { monthlyCost as subscriptionMonthlyCost } from '../lib/subscriptions.js'
+import { monthlyCost as insuranceMonthlyCost } from '../lib/insurance.js'
+import { isPaidOff as loanIsPaidOff } from '../lib/loans.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
 import AccountMergeReview from '../components/AccountMergeReview.jsx'
 
 const TYPE_ICON = { cash: Banknote, ewallet: Smartphone, savings: PiggyBank, checking: Landmark, credit: CreditCard, loan: HandCoins, other: Wallet }
 
 export default function Accounts() {
+  const navigate = useNavigate()
   const accounts = useAccounts()
   const txns = useTransactions()
+  const subscriptions = useSubscriptions()
+  const insurancePolicies = useInsurancePolicies()
+  const loans = useLoans()
   const toast = useToast()
   const [editing, setEditing] = useState(null) // account object or 'new'
   const [mergingDuplicates, setMergingDuplicates] = useState(false)
@@ -31,7 +39,7 @@ export default function Accounts() {
     return map
   }, [txns])
 
-  if (accounts === null || txns === null) return <Spinner />
+  if (accounts === null || txns === null || subscriptions === null || insurancePolicies === null || loans === null) return <Spinner />
 
   const withBalances = accounts.map((a) => ({
     ...a,
@@ -44,6 +52,19 @@ export default function Accounts() {
   const totalAssets = assets.reduce((s, a) => s + a.balance, 0)
   const totalLiabilities = liabilities.reduce((s, a) => s + a.balance, 0)
   const netWorth = totalAssets - totalLiabilities
+
+  // Subscriptions, insurance and loans shown as recurring obligations, in the
+  // same account-list format as real accounts — their "amount owed" is the
+  // current monthly due, not a running balance (see requirements doc).
+  const subscriptionItems = subscriptions.filter((s) => s.status === 'confirmed').map((s) => ({
+    id: s.id, name: s.name, subtitle: s.isSample ? 'Sample' : 'Subscription', owed: Math.round(subscriptionMonthlyCost(s.amount, s.frequency)),
+  }))
+  const insuranceItems = insurancePolicies.map((p) => ({
+    id: p.id, name: p.name, subtitle: p.provider || 'Insurance', owed: Math.round(insuranceMonthlyCost(p.premiumAmount, p.frequency)),
+  }))
+  const loanItems = loans.map((l) => ({
+    id: l.id, name: l.name, subtitle: l.lender || (loanIsPaidOff(l) ? 'Paid off' : 'Loan'), owed: loanIsPaidOff(l) ? 0 : (l.monthlyDue || 0),
+  }))
 
   return (
     <>
@@ -79,6 +100,18 @@ export default function Accounts() {
           <AccountList title="Cash, wallets & savings" list={assets} onEdit={setEditing} />
           {liabilities.length > 0 && <div className="mt" />}
           {liabilities.length > 0 && <AccountList title="Credit cards & loans" list={liabilities} onEdit={setEditing} liability />}
+          {subscriptionItems.length > 0 && <div className="mt" />}
+          {subscriptionItems.length > 0 && (
+            <ObligationList title="Subscriptions" icon={Repeat} list={subscriptionItems} onOpen={() => navigate('/subscriptions')} />
+          )}
+          {insuranceItems.length > 0 && <div className="mt" />}
+          {insuranceItems.length > 0 && (
+            <ObligationList title="Insurance" icon={Shield} list={insuranceItems} onOpen={() => navigate('/insurance')} />
+          )}
+          {loanItems.length > 0 && <div className="mt" />}
+          {loanItems.length > 0 && (
+            <ObligationList title="Loans" icon={HandCoins} list={loanItems} onOpen={() => navigate('/loans')} />
+          )}
         </>
       )}
 
@@ -120,6 +153,38 @@ function AccountList({ title, list, onEdit, liability }) {
           </Card>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Subscriptions, insurance and loans, shown in the same card layout as real
+ * accounts — "amount owed" is each item's current monthly due. These aren't
+ * real accounts, so a card opens that obligation's own detail page (where it
+ * can be edited/managed) instead of an inline edit modal.
+ */
+function ObligationList({ title, icon: Icon, list, onOpen }) {
+  return (
+    <div className="grid cols-2">
+      <div style={{ gridColumn: '1 / -1' }} className="card-title">{title}</div>
+      {list.map((item) => (
+        <Card key={item.id} onClick={onOpen} style={{ cursor: 'pointer' }}>
+          <div className="row between">
+            <div className="row">
+              <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--teal-50)', color: 'var(--teal-600)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={20} /></div>
+              <div>
+                <div style={{ fontWeight: 650 }}>{item.name}</div>
+                <div className="small muted">{item.subtitle}</div>
+              </div>
+            </div>
+          </div>
+          <div className="divider" />
+          <div className="row between">
+            <span className="muted small">Amount owed</span>
+            <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: item.owed > 0 ? 'var(--danger)' : 'var(--navy-900)' }}>{formatPeso(item.owed)}</span>
+          </div>
+        </Card>
+      ))}
     </div>
   )
 }
