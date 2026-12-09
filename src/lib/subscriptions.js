@@ -170,7 +170,9 @@ export function subscriptionDue(sub, txns, { amountTolerance = 0.15, today = tod
     const last = candidates.reduce((a, b) => (a.date > b.date ? a : b))
     const coveredThrough = estimateNext(last.date, { frequency: sub.frequency, period: SUB_PERIOD[sub.frequency] })
     if (coveredThrough > today) {
-      return { dueDate: coveredThrough, status: 'paid', transaction: last }
+      // dueDate is the actual payment date here, not the projected next due —
+      // "Paid" should read as when it was paid, not when it's paid through.
+      return { dueDate: last.date, status: 'paid', transaction: last }
     }
   }
   return {

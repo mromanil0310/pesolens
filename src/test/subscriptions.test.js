@@ -94,7 +94,7 @@ describe('subscriptionDue', () => {
     const due = subscriptionDue(sub, txns, { today: '2026-12-09' })
     expect(due.status).toBe('paid')
     expect(due.transaction.description).toBe('NETFLIX')
-    expect(due.dueDate).toBe('2027-01-06')
+    expect(due.dueDate).toBe('2026-12-06') // the actual payment date, not the projected next due
   })
 
   it('falls back to nextDate once the last payment no longer covers today', () => {
