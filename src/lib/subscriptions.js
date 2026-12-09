@@ -4,7 +4,7 @@
 // are only SUGGESTIONS until the user confirms them, so we avoid flagging every
 // repeated merchant (e.g. daily coffee) as a subscription.
 
-import { daysBetween, addDaysISO, addMonthsISO, addYearsISO } from './format.js'
+import { daysBetween, addDaysISO, addMonthsISO, addYearsISO, todayISO } from './format.js'
 
 /** Reduce a description to a stable merchant key for grouping. */
 export function merchantKey(description) {
@@ -141,6 +141,35 @@ export function monthlyCost(amount, frequency) {
 /** Total monthly-equivalent cost across confirmed subscriptions, in centavos. */
 export function totalMonthlyCost(subscriptions) {
   return (subscriptions || []).reduce((a, s) => a + monthlyCost(s.amount, s.frequency), 0)
+}
+
+/**
+ * Matches a subscription's next expected charge to an actual payment, in the
+ * same spirit as insurance.js's due matching — but keyed on merchantKey
+ * instead of category, since subscriptions don't share one fixed category.
+ * Reports paid/overdue/upcoming for display; never advances the stored
+ * nextDate itself.
+ */
+export function subscriptionDue(sub, txns, { dayTolerance = 10, amountTolerance = 0.15, today = todayISO() } = {}) {
+  if (!sub?.nextDate) return null
+  const candidates = (txns || []).filter((t) =>
+    t.amount < 0 &&
+    t.type !== 'transfer' &&
+    merchantKey(t.originalDescription || t.description) === sub.merchantKey
+  )
+  let best = null
+  for (const t of candidates) {
+    const amt = Math.abs(t.amount)
+    if (sub.amount > 0 && Math.abs(amt - sub.amount) / sub.amount > amountTolerance) continue
+    const gap = daysBetween(sub.nextDate, t.date)
+    if (gap > dayTolerance) continue
+    if (!best || gap < best.gap) best = { txn: t, gap }
+  }
+  return {
+    dueDate: sub.nextDate,
+    status: best ? 'paid' : (sub.nextDate < today ? 'overdue' : 'upcoming'),
+    transaction: best?.txn || null,
+  }
 }
 
 function titleCase(s) {

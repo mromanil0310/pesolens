@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react'
-import { Repeat, Plus, Check, X, Trash2, CalendarClock } from 'lucide-react'
+import { Repeat, Plus, Check, X, Pencil, Trash2, CalendarClock, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { db } from '../db/db.js'
 import { useTransactions, useSubscriptions, useAccounts, useToast } from '../state/store.jsx'
-import { detectSubscriptions, annualizedCost, totalMonthlyCost } from '../lib/subscriptions.js'
-import { formatPeso, toCentavos } from '../lib/money.js'
+import { detectSubscriptions, annualizedCost, totalMonthlyCost, subscriptionDue } from '../lib/subscriptions.js'
+import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
 
@@ -14,9 +14,13 @@ export default function Subscriptions() {
   const subs = useSubscriptions()
   const accounts = useAccounts()
   const toast = useToast()
-  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(null) // null | 'new' | a subscription row
 
   const detected = useMemo(() => detectSubscriptions(txns || []), [txns])
+  const rows = useMemo(() => {
+    if (!subs) return []
+    return subs.filter((s) => s.status === 'confirmed').map((s) => ({ ...s, due: subscriptionDue(s, txns || []) }))
+  }, [subs, txns])
 
   if (txns === null || subs === null) return <Spinner />
 
@@ -26,9 +30,9 @@ export default function Subscriptions() {
     const existing = handled.get(d.merchantKey)
     return !existing // only show detections we haven't confirmed/ignored
   })
-  const confirmed = subs.filter((s) => s.status === 'confirmed')
-  const monthlyTotal = totalMonthlyCost(confirmed)
-  const annualTotal = confirmed.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
+  const monthlyTotal = totalMonthlyCost(rows)
+  const annualTotal = rows.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
+  const needsAttentionCount = rows.filter((r) => r.due && r.due.status !== 'paid').length
 
   async function confirm(s) {
     await db.subscriptions.add({
@@ -41,19 +45,19 @@ export default function Subscriptions() {
   async function ignore(s) {
     await db.subscriptions.add({ name: s.name, merchantKey: s.merchantKey, amount: s.amount, frequency: s.frequency, status: 'ignored', isSample: 0, createdAt: Date.now() })
   }
-  async function remove(id) { await db.subscriptions.delete(id); toast.push('Removed.', 'good') }
 
   return (
     <>
       <div className="page-head row between wrap">
         <div><h1>Subscriptions</h1><p>Recurring payments PesoLens found, plus ones you add yourself.</p></div>
-        <Button variant="primary" onClick={() => setAdding(true)}><Plus size={18} /> Add manually</Button>
+        <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add manually</Button>
       </div>
 
-      {confirmed.length > 0 && (
-        <div className="grid cols-2 mb">
+      {rows.length > 0 && (
+        <div className="grid cols-3 mb">
           <div className="card stat"><span className="label">About per month</span><span className="value">{formatPeso(Math.round(monthlyTotal))}</span></div>
           <div className="card stat"><span className="label">Per year</span><span className="value">{formatPeso(annualTotal)}</span></div>
+          <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: needsAttentionCount ? 'var(--warn)' : 'var(--good)' }}>{needsAttentionCount} sub{needsAttentionCount === 1 ? '' : 's'}</span></div>
         </div>
       )}
 
@@ -76,23 +80,33 @@ export default function Subscriptions() {
       )}
 
       <Card title="Your subscriptions">
-        {confirmed.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState icon={<Repeat size={24} />} title="No subscriptions tracked yet">
             {suggestions.length > 0 ? 'Confirm one of the suggestions above, or add a subscription manually.' : 'Import more transactions and PesoLens will spot recurring payments, or add one yourself.'}
           </EmptyState>
         ) : (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th>Name</th><th>Amount</th><th>Frequency</th><th>Next payment</th><th>Per year</th><th></th></tr></thead>
+              <thead><tr><th>Name</th><th>Amount</th><th>Frequency</th><th>Status</th><th>Per year</th><th></th></tr></thead>
               <tbody>
-                {confirmed.map((s) => (
+                {rows.map((s) => (
                   <tr key={s.id}>
                     <td style={{ fontWeight: 550 }}>{s.name}{s.isSample ? ' ' : ''}{s.isSample ? <Badge>Sample</Badge> : null}</td>
                     <td className="amt">{formatPeso(s.amount)}</td>
                     <td><Badge>{FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency}</Badge></td>
-                    <td className="small nowrap"><CalendarClock size={13} style={{ verticalAlign: -2 }} /> {s.nextDate ? formatDate(s.nextDate) : '—'}</td>
+                    <td className="small nowrap">
+                      {s.due ? (
+                        s.due.status === 'paid' ? (
+                          <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid {formatDate(s.due.dueDate)}</Badge>
+                        ) : s.due.status === 'overdue' ? (
+                          <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(s.due.dueDate)}</Badge>
+                        ) : (
+                          <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(s.due.dueDate)}</Badge>
+                        )
+                      ) : <span className="muted">—</span>}
+                    </td>
                     <td className="amt">{formatPeso(annualizedCost(s.amount, s.frequency))}</td>
-                    <td style={{ textAlign: 'right' }}><button className="icon-btn" onClick={() => remove(s.id)} aria-label="Remove"><Trash2 size={16} /></button></td>
+                    <td style={{ textAlign: 'right' }}><button className="icon-btn" onClick={() => setEditing(s)} aria-label="Edit"><Pencil size={16} /></button></td>
                   </tr>
                 ))}
               </tbody>
@@ -100,34 +114,53 @@ export default function Subscriptions() {
           </div>
         )}
       </Card>
+      <p className="small muted mt">A due date counts as paid when a transaction from the same merchant, near its amount and date, is found — PesoLens only matches, it never invents a payment.</p>
 
-      {adding && <SubModal accounts={accounts || []} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast.push('Subscription added.', 'good') }} />}
+      {editing && (
+        <SubModal sub={editing === 'new' ? null : editing} accounts={accounts || []}
+          onClose={() => setEditing(null)}
+          onSaved={(msg) => { setEditing(null); toast.push(msg, 'good') }} />
+      )}
     </>
   )
 }
 
-function SubModal({ accounts, onClose, onSaved }) {
+function SubModal({ sub, accounts, onClose, onSaved }) {
   const toast = useToast()
-  const [name, setName] = useState('')
-  const [amount, setAmount] = useState('')
-  const [frequency, setFrequency] = useState('monthly')
-  const [nextDate, setNextDate] = useState(todayISO())
+  const [name, setName] = useState(sub?.name || '')
+  const [amount, setAmount] = useState(sub ? String(toPesos(sub.amount)) : '')
+  const [frequency, setFrequency] = useState(sub?.frequency || 'monthly')
+  const [nextDate, setNextDate] = useState(sub?.nextDate || todayISO())
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   async function save() {
     if (!name.trim()) return toast.push('Enter a name.', 'warn')
     const cents = toCentavos(amount)
     if (cents <= 0) return toast.push('Enter an amount.', 'warn')
-    await db.subscriptions.add({
-      name: name.trim(), merchantKey: `manual-${name.trim().toLowerCase()}`, amount: cents, frequency,
-      nextDate, category: 'Subscriptions', accountId: accounts[0]?.id || null, status: 'confirmed', count: 0,
-      isSample: 0, createdAt: Date.now(),
-    })
-    onSaved()
+    if (sub) {
+      await db.subscriptions.update(sub.id, { name: name.trim(), amount: cents, frequency, nextDate })
+      onSaved('Subscription updated.')
+    } else {
+      await db.subscriptions.add({
+        name: name.trim(), merchantKey: `manual-${name.trim().toLowerCase()}`, amount: cents, frequency,
+        nextDate, category: 'Subscriptions', accountId: accounts[0]?.id || null, status: 'confirmed', count: 0,
+        isSample: 0, createdAt: Date.now(),
+      })
+      onSaved('Subscription added.')
+    }
   }
+  async function remove() { await db.subscriptions.delete(sub.id); onSaved('Subscription removed.') }
 
   return (
-    <Modal title="Add subscription" onClose={onClose}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Add</Button></>}>
+    <Modal title={sub ? 'Edit subscription' : 'Add subscription'} onClose={onClose}
+      footer={<>
+        {sub && (confirmDelete
+          ? <Button variant="danger" onClick={remove}><Trash2 size={16} /> Confirm delete</Button>
+          : <Button variant="danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete</Button>)}
+        <span className="spacer" />
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="primary" onClick={save}>{sub ? 'Save' : 'Add'}</Button>
+      </>}>
       <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Netflix" autoFocus /></Field>
       <div className="inline-fields">
         <Field label="Amount (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="549" /></Field>

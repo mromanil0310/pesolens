@@ -27,7 +27,7 @@ export default function Loans() {
 
   const monthlyDue = totalMonthlyDue(loans)
   const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0)
-  const overdueCount = rows.filter((r) => r.status === 'overdue').length
+  const needsAttentionCount = rows.filter((r) => !r.paidOff).length
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
 
   async function remove(id) { await db.loans.delete(id); toast.push('Loan removed.', 'good') }
@@ -43,7 +43,7 @@ export default function Loans() {
         <div className="grid cols-3 mb">
           <div className="card stat"><span className="label">Total remaining</span><span className="value">{formatPeso(totalRemaining)}</span></div>
           <div className="card stat"><span className="label">Monthly due</span><span className="value">{formatPeso(monthlyDue)}</span></div>
-          <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: overdueCount ? 'var(--warn)' : 'var(--good)' }}>{overdueCount} loan{overdueCount === 1 ? '' : 's'}</span></div>
+          <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: needsAttentionCount ? 'var(--warn)' : 'var(--good)' }}>{needsAttentionCount} loan{needsAttentionCount === 1 ? '' : 's'}</span></div>
         </div>
       )}
 

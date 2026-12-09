@@ -1,5 +1,5 @@
 import { describe, it, expect } from '../testkit/expect.js'
-import { detectSubscriptions, annualizedCost, merchantKey, estimateNext, monthlyCost, totalMonthlyCost } from '../lib/subscriptions.js'
+import { detectSubscriptions, annualizedCost, merchantKey, estimateNext, monthlyCost, totalMonthlyCost, subscriptionDue } from '../lib/subscriptions.js'
 
 describe('estimateNext — next payment date (QA-DEF-0004)', () => {
   it('weekly/biweekly add exact days (no Asia/Manila off-by-one)', () => {
@@ -81,5 +81,43 @@ describe('monthlyCost / totalMonthlyCost', () => {
   it('handles an empty or missing list', () => {
     expect(totalMonthlyCost([])).toBe(0)
     expect(totalMonthlyCost(undefined)).toBe(0)
+  })
+})
+
+describe('subscriptionDue', () => {
+  const sub = { merchantKey: 'netflix', amount: 54900, nextDate: '2026-03-10' }
+
+  it('matches a same-merchant, same-amount transaction near the due date as paid', () => {
+    const txns = [{ date: '2026-03-11', amount: -54900, description: 'NETFLIX', type: 'expense' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-03-15' })
+    expect(due.status).toBe('paid')
+    expect(due.transaction.description).toBe('NETFLIX')
+  })
+
+  it('ignores a transaction from a different merchant even if amount/date match', () => {
+    const txns = [{ date: '2026-03-11', amount: -54900, description: 'SPOTIFY', type: 'expense' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-03-15' })
+    expect(due.transaction).toBeNull()
+  })
+
+  it('ignores a transfer even if merchant/amount/date match', () => {
+    const txns = [{ date: '2026-03-11', amount: -54900, description: 'NETFLIX', type: 'transfer' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-03-15' })
+    expect(due.transaction).toBeNull()
+  })
+
+  it('rejects an amount more than 15% off', () => {
+    const txns = [{ date: '2026-03-10', amount: -70000, description: 'NETFLIX', type: 'expense' }]
+    const due = subscriptionDue(sub, txns, { today: '2026-03-15' })
+    expect(due.transaction).toBeNull()
+  })
+
+  it('an unmatched past due is overdue; an unmatched future due is upcoming', () => {
+    expect(subscriptionDue(sub, [], { today: '2026-03-15' }).status).toBe('overdue')
+    expect(subscriptionDue({ ...sub, nextDate: '2026-04-01' }, [], { today: '2026-03-15' }).status).toBe('upcoming')
+  })
+
+  it('returns null without a next date', () => {
+    expect(subscriptionDue({ ...sub, nextDate: null }, [])).toBeNull()
   })
 })
