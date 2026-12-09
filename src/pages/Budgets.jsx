@@ -90,7 +90,7 @@ export default function Budgets() {
                     <span className="muted">{r.pct}%</span>
                   </div>
                   {r.category === 'Debt Payments' && (
-                    <div className="small muted mt-sm">Loan payments (Loans page) + credit card balances owed (Accounts page).</div>
+                    <div className="small muted mt-sm">Loans + credit card balances owed.</div>
                   )}
                 </Card>
               )
