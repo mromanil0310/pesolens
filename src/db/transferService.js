@@ -85,6 +85,27 @@ export async function deleteTransaction(txn) {
 }
 
 /**
+ * Delete an account along with every transaction tagged to it, keeping
+ * transfer linkage consistent (see module doc): a transfer partner left on a
+ * surviving account is unpaired rather than left wrongly excluded from
+ * totals by a dangling transferGroupId (QA-DEF-0002). Returns how many
+ * transactions were deleted with it.
+ */
+export async function deleteAccountWithTransactions(accountId) {
+  const owned = await db.transactions.where('accountId').equals(accountId).toArray()
+  const groupIds = [...new Set(owned.map((t) => t.transferGroupId).filter(Boolean))]
+  await db.transaction('rw', db.accounts, db.transactions, async () => {
+    await db.transactions.where('accountId').equals(accountId).delete()
+    await db.accounts.delete(accountId)
+    for (const gid of groupIds) {
+      const partners = await db.transactions.where('transferGroupId').equals(gid).toArray()
+      for (const p of partners) await db.transactions.update(p.id, unpairedFields(p))
+    }
+  })
+  return owned.length
+}
+
+/**
  * Unpair every transaction in a confirmed transfer group, restoring each to an
  * ordinary income/expense. `exceptId` skips one member (e.g. the row the caller
  * is itself about to update or delete). Returns how many rows were changed.

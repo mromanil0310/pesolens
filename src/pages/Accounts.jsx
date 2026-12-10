@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins, Merge, Repeat, Shield } from 'lucide-react'
 import { db, createAccount, accountBalance, isLiability, ACCOUNT_TYPES } from '../db/db.js'
-import { unpairedFields } from '../db/transferService.js'
+import { deleteAccountWithTransactions } from '../db/transferService.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, useToast, useMeta } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
@@ -53,18 +53,29 @@ export default function Accounts() {
   const totalLiabilities = liabilities.reduce((s, a) => s + a.balance, 0)
   const netWorth = totalAssets - totalLiabilities
 
-  // Subscriptions, insurance and loans shown as recurring obligations, in the
-  // same account-list format as real accounts — their "amount owed" is the
-  // current monthly due, not a running balance (see requirements doc).
+  // Credit cards are managed on the Loans & Credit Cards page now, not here —
+  // a literal "loan"-type account (distinct from the Loans feature's own
+  // records) is the only thing left in this editable liabilities list.
+  const otherLiabilities = liabilities.filter((a) => a.type !== 'credit')
+
+  // Subscriptions, insurance, loans and credit cards shown as recurring
+  // obligations, in the same account-list format as real accounts — their
+  // "amount owed" is each item's current monthly due (or, for a credit card,
+  // its current balance — it has no fixed monthly due; see requirements doc).
   const subscriptionItems = subscriptions.filter((s) => s.status === 'confirmed').map((s) => ({
     id: s.id, name: s.name, subtitle: s.isSample ? 'Sample' : 'Subscription', owed: Math.round(subscriptionMonthlyCost(s.amount, s.frequency)),
   }))
   const insuranceItems = insurancePolicies.map((p) => ({
     id: p.id, name: p.name, subtitle: p.provider || 'Insurance', owed: Math.round(insuranceMonthlyCost(p.premiumAmount, p.frequency)),
   }))
-  const loanItems = loans.map((l) => ({
-    id: l.id, name: l.name, subtitle: l.lender || (loanIsPaidOff(l) ? 'Paid off' : 'Loan'), owed: loanIsPaidOff(l) ? 0 : (l.monthlyDue || 0),
-  }))
+  const loanAndCardItems = [
+    ...loans.map((l) => ({
+      id: `loan-${l.id}`, name: l.name, subtitle: l.lender || (loanIsPaidOff(l) ? 'Paid off' : 'Loan'), owed: loanIsPaidOff(l) ? 0 : (l.monthlyDue || 0),
+    })),
+    ...withBalances.filter((a) => a.type === 'credit').map((a) => ({
+      id: `card-${a.id}`, name: a.name, subtitle: a.institution || 'Credit Card', owed: a.balance,
+    })),
+  ]
 
   return (
     <>
@@ -98,8 +109,8 @@ export default function Accounts() {
           </div>
 
           <AccountList title="Cash, wallets & savings" list={assets} onEdit={setEditing} />
-          {liabilities.length > 0 && <div className="mt" />}
-          {liabilities.length > 0 && <AccountList title="Credit cards" list={liabilities} onEdit={setEditing} liability />}
+          {otherLiabilities.length > 0 && <div className="mt" />}
+          {otherLiabilities.length > 0 && <AccountList title="Other liabilities" list={otherLiabilities} onEdit={setEditing} liability />}
           {subscriptionItems.length > 0 && <div className="mt" />}
           {subscriptionItems.length > 0 && (
             <ObligationList title="Subscriptions" icon={Repeat} list={subscriptionItems} onOpen={() => navigate('/subscriptions')} />
@@ -108,9 +119,9 @@ export default function Accounts() {
           {insuranceItems.length > 0 && (
             <ObligationList title="Insurance" icon={Shield} list={insuranceItems} onOpen={() => navigate('/insurance')} />
           )}
-          {loanItems.length > 0 && <div className="mt" />}
-          {loanItems.length > 0 && (
-            <ObligationList title="Loans" icon={HandCoins} list={loanItems} onOpen={() => navigate('/loans')} />
+          {loanAndCardItems.length > 0 && <div className="mt" />}
+          {loanAndCardItems.length > 0 && (
+            <ObligationList title="Loans & Credit Cards" icon={HandCoins} list={loanAndCardItems} onOpen={() => navigate('/loans')} />
           )}
         </>
       )}
@@ -213,20 +224,7 @@ function AccountModal({ account, onClose, onSaved }) {
   }
 
   async function remove() {
-    const owned = await db.transactions.where('accountId').equals(account.id).toArray()
-    const count = owned.length
-    // Transfers linking this account to another: the partner lives on a surviving
-    // account and must be unpaired, or it stays wrongly excluded from totals by a
-    // dangling transferGroupId once this account's side is gone (QA-DEF-0002).
-    const groupIds = [...new Set(owned.map((t) => t.transferGroupId).filter(Boolean))]
-    await db.transaction('rw', db.accounts, db.transactions, async () => {
-      await db.transactions.where('accountId').equals(account.id).delete()
-      await db.accounts.delete(account.id)
-      for (const gid of groupIds) {
-        const partners = await db.transactions.where('transferGroupId').equals(gid).toArray()
-        for (const p of partners) await db.transactions.update(p.id, unpairedFields(p))
-      }
-    })
+    const count = await deleteAccountWithTransactions(account.id)
     onSaved(`Account deleted${count ? ` with ${count} transaction${count === 1 ? '' : 's'}` : ''}.`)
   }
 

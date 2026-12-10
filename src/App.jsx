@@ -22,7 +22,7 @@ const NAV = [
   { to: '/budgets', label: 'Budgets', icon: Target },
   { to: '/subscriptions', label: 'Subscriptions', icon: Repeat },
   { to: '/insurance', label: 'Insurance', icon: Shield },
-  { to: '/loans', label: 'Loans', icon: HandCoins },
+  { to: '/loans', label: 'Loans & Cards', icon: HandCoins },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
