@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
-import { Repeat, Plus, Check, X, Pencil, Trash2, CalendarClock, CheckCircle2, AlertTriangle } from 'lucide-react'
-import { db } from '../db/db.js'
+import { Repeat, Plus, Check, X, Pencil, Trash2, CalendarClock, CheckCircle2, AlertTriangle, Wallet } from 'lucide-react'
+import { db, dedupeHash } from '../db/db.js'
+import { deriveType } from '../lib/categorize.js'
 import { useTransactions, useSubscriptions, useAccounts, useToast } from '../state/store.jsx'
 import { detectSubscriptions, annualizedCost, totalMonthlyCost, subscriptionDue } from '../lib/subscriptions.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
@@ -15,6 +16,7 @@ export default function Subscriptions() {
   const accounts = useAccounts()
   const toast = useToast()
   const [editing, setEditing] = useState(null) // null | 'new' | a subscription row
+  const [payingDue, setPayingDue] = useState(null) // a subscription row, or null
 
   const detected = useMemo(() => detectSubscriptions(txns || []), [txns])
   const rows = useMemo(() => {
@@ -95,15 +97,22 @@ export default function Subscriptions() {
                     <td className="amt" style={{ color: s.due ? (s.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(s.amount)}</td>
                     <td><Badge>{FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency}</Badge></td>
                     <td className="small nowrap">
-                      {s.due ? (
-                        s.due.status === 'paid' ? (
-                          <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid {formatDate(s.due.dueDate)}</Badge>
-                        ) : s.due.status === 'overdue' ? (
-                          <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(s.due.dueDate)}</Badge>
-                        ) : (
-                          <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(s.due.dueDate)}</Badge>
-                        )
-                      ) : <span className="muted">—</span>}
+                      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        {s.due ? (
+                          s.due.status === 'paid' ? (
+                            <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid {formatDate(s.due.dueDate)}</Badge>
+                          ) : s.due.status === 'overdue' ? (
+                            <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(s.due.dueDate)}</Badge>
+                          ) : (
+                            <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(s.due.dueDate)}</Badge>
+                          )
+                        ) : <span className="muted">—</span>}
+                        {s.due && s.due.status !== 'paid' && (
+                          <Button size="sm" variant="ghost" onClick={() => setPayingDue(s)}>
+                            <Wallet size={14} /> Record payment
+                          </Button>
+                        )}
+                      </div>
                     </td>
                     <td className="amt">{formatPeso(annualizedCost(s.amount, s.frequency))}</td>
                     <td style={{ textAlign: 'right' }}><button className="icon-btn" onClick={() => setEditing(s)} aria-label="Edit"><Pencil size={16} /></button></td>
@@ -114,14 +123,70 @@ export default function Subscriptions() {
           </div>
         )}
       </Card>
-      <p className="small muted mt">A due date counts as paid when a transaction from the same merchant, near its amount and date, is found — PesoLens only matches, it never invents a payment.</p>
+      <p className="small muted mt">A due date counts as paid when a matching transaction is found — same merchant, or recorded as this subscription's payment — within amount tolerance. PesoLens only matches, it never invents a payment.</p>
 
       {editing && (
         <SubModal sub={editing === 'new' ? null : editing} accounts={accounts || []}
           onClose={() => setEditing(null)}
           onSaved={(msg) => { setEditing(null); toast.push(msg, 'good') }} />
       )}
+      {payingDue && (
+        <RecordPaymentModal sub={payingDue} accounts={accounts || []}
+          onClose={() => setPayingDue(null)}
+          onSaved={() => { setPayingDue(null); toast.push('Payment recorded.', 'good') }} />
+      )}
     </>
+  )
+}
+
+/**
+ * Records an actual money-out transaction for a subscription's current
+ * cycle — prefilled with its usual amount but editable, the same mechanism
+ * Insurance and Loans use. A manually-added subscription's merchantKey is
+ * synthetic and can never match a real transaction's description (see
+ * subscriptions.js), so without this there would be no way to ever mark one
+ * paid; subscriptionDue() also matches by category for exactly this case.
+ */
+function RecordPaymentModal({ sub, accounts, onClose, onSaved }) {
+  const toast = useToast()
+  const [amount, setAmount] = useState(String(toPesos(sub.amount)))
+  const [date, setDate] = useState(todayISO())
+  const [accountId, setAccountId] = useState(sub.accountId ? String(sub.accountId) : String(accounts[0]?.id || ''))
+  const [notes, setNotes] = useState('')
+
+  async function save() {
+    const cents = toCentavos(amount)
+    if (cents <= 0) return toast.push('Enter how much was paid.', 'warn')
+    if (!accountId) return toast.push('Choose which account paid this.', 'warn')
+    const signed = -Math.abs(cents)
+    const description = `${sub.name} payment`
+    const category = sub.category || 'Subscriptions'
+    await db.transactions.add({
+      date, postingDate: date, description, originalDescription: description, originalAmount: signed,
+      amount: signed, category, type: deriveType({ amount: signed, category, isTransfer: false }),
+      notes: notes.trim(), accountId: Number(accountId), merchant: '', currency: 'PHP', reference: '',
+      importSource: 'Manual', importBatchId: null, transferGroupId: null,
+      dedupeHash: dedupeHash({ accountId: Number(accountId), date, amount: signed, description }),
+      reviewed: 1, isSample: 0, createdAt: Date.now(),
+    })
+    onSaved()
+  }
+
+  return (
+    <Modal title="Record payment" onClose={onClose}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
+      <p className="small muted" style={{ marginTop: -4 }}>
+        For {sub.name}. Usual amount is {formatPeso(sub.amount)} — adjust if this charge differed.
+      </p>
+      <div className="inline-fields">
+        <Field label="Amount paid (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
+        <Field label="Date paid"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      </div>
+      <Field label="Paid from account"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select></Field>
+      <Field label="Notes (optional)"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. price went up this month" /></Field>
+    </Modal>
   )
 }
 

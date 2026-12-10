@@ -104,12 +104,37 @@ describe('subscriptionDue', () => {
     expect(due.transaction).toBeNull()
   })
 
-  it('a manually-added subscription (synthetic merchantKey) never matches a real transaction', () => {
+  it('a manually-added subscription (synthetic merchantKey) does not match an unrelated transaction by merchant or category', () => {
     const manual = { merchantKey: 'manual-claude', amount: 150000, frequency: 'monthly', nextDate: '2026-12-26' }
     const txns = [{ date: '2026-11-26', amount: -150000, description: 'ANTHROPIC CLAUDE', type: 'expense' }]
     const due = subscriptionDue(manual, txns, { today: '2026-12-09' })
     expect(due.transaction).toBeNull()
     expect(due.status).toBe('upcoming')
+  })
+
+  it('a manually-added subscription is "paid" once a same-category transaction is recorded (Record payment)', () => {
+    const manual = { merchantKey: 'manual-claude', amount: 150000, frequency: 'monthly', nextDate: '2026-12-26', category: 'Subscriptions' }
+    const txns = [{ date: '2026-12-10', amount: -150000, description: 'Claude payment', category: 'Subscriptions', type: 'expense' }]
+    const due = subscriptionDue(manual, txns, { today: '2026-12-10' })
+    expect(due.status).toBe('paid')
+    expect(due.transaction.description).toBe('Claude payment')
+    expect(due.dueDate).toBe('2026-12-10')
+  })
+
+  it('the category fallback still respects the amount tolerance', () => {
+    const manual = { merchantKey: 'manual-claude', amount: 150000, frequency: 'monthly', nextDate: '2026-12-26', category: 'Subscriptions' }
+    const txns = [{ date: '2026-12-10', amount: -300000, description: 'Something else', category: 'Subscriptions', type: 'expense' }]
+    const due = subscriptionDue(manual, txns, { today: '2026-12-10' })
+    expect(due.status).toBe('upcoming') // amount too far off to count as a match; nextDate hasn't passed
+    expect(due.transaction).toBeNull()
+  })
+
+  it('the category fallback expires once the covered period has passed', () => {
+    const manual = { merchantKey: 'manual-claude', amount: 150000, frequency: 'monthly', nextDate: '2026-12-26', category: 'Subscriptions' }
+    const txns = [{ date: '2026-10-10', amount: -150000, description: 'Claude payment', category: 'Subscriptions', type: 'expense' }]
+    const due = subscriptionDue(manual, txns, { today: '2026-12-10' })
+    expect(due.status).toBe('upcoming') // old payment no longer covers today; nextDate 2026-12-26 hasn't passed
+    expect(due.transaction).toBeNull()
   })
 
   it('ignores a transaction from a different merchant even if amount/date match', () => {

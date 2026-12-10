@@ -146,35 +146,45 @@ export function totalMonthlyCost(subscriptions) {
 const SUB_PERIOD = { weekly: 7, biweekly: 14 }
 
 /**
- * Finds the subscription's most recent real payment (by merchant + amount)
- * and treats the current cycle as paid when that payment still covers one
- * full billing period from today. This looks at ALL matching transactions,
- * not just ones near the stored `nextDate` — that field is set once when a
- * subscription is confirmed and never refreshed, so a subscription charged
- * steadily every month (paid on, say, the 6th) stays correctly "Paid" even
- * though `nextDate` still points at whichever future charge it was first
- * estimated at. A manually-added subscription has no matching transaction at
- * all (its merchantKey is synthetic), so it always falls through to the
- * nextDate-based overdue/upcoming check below — exactly as it should, since
- * there's nothing to confirm it was actually paid.
+ * Finds the subscription's most recent real payment and treats the current
+ * cycle as paid when that payment still covers one full billing period from
+ * today. This looks at ALL matching transactions, not just ones near the
+ * stored `nextDate` — that field is set once when a subscription is
+ * confirmed and never refreshed, so a subscription charged steadily every
+ * month (paid on, say, the 6th) stays correctly "Paid" even though
+ * `nextDate` still points at whichever future charge it was first estimated
+ * at. Matching is tried two ways: first by merchant (same description key as
+ * when the subscription was detected), then — since a manually-added
+ * subscription's merchantKey is synthetic and can never match a real
+ * description — by category, for a transaction recorded as this
+ * subscription's payment (see "Record payment" in Subscriptions.jsx).
  */
 export function subscriptionDue(sub, txns, { amountTolerance = 0.15, today = todayISO() } = {}) {
   if (!sub?.nextDate) return null
-  const candidates = (txns || []).filter((t) =>
-    t.amount < 0 &&
-    t.type !== 'transfer' &&
-    merchantKey(t.originalDescription || t.description) === sub.merchantKey &&
-    (sub.amount <= 0 || Math.abs(Math.abs(t.amount) - sub.amount) / sub.amount <= amountTolerance)
+  const withinAmount = (t) => sub.amount <= 0 || Math.abs(Math.abs(t.amount) - sub.amount) / sub.amount <= amountTolerance
+  const paidThrough = (t) => estimateNext(t.date, { frequency: sub.frequency, period: SUB_PERIOD[sub.frequency] }) > today
+
+  const byMerchant = (txns || []).filter((t) =>
+    t.amount < 0 && t.type !== 'transfer' && withinAmount(t) &&
+    merchantKey(t.originalDescription || t.description) === sub.merchantKey
   )
-  if (candidates.length > 0) {
-    const last = candidates.reduce((a, b) => (a.date > b.date ? a : b))
-    const coveredThrough = estimateNext(last.date, { frequency: sub.frequency, period: SUB_PERIOD[sub.frequency] })
-    if (coveredThrough > today) {
-      // dueDate is the actual payment date here, not the projected next due —
-      // "Paid" should read as when it was paid, not when it's paid through.
-      return { dueDate: last.date, status: 'paid', transaction: last }
+  if (byMerchant.length > 0) {
+    const last = byMerchant.reduce((a, b) => (a.date > b.date ? a : b))
+    // dueDate is the actual payment date here, not the projected next due —
+    // "Paid" should read as when it was paid, not when it's paid through.
+    if (paidThrough(last)) return { dueDate: last.date, status: 'paid', transaction: last }
+  }
+
+  if (sub.category) {
+    const byCategory = (txns || []).filter((t) =>
+      t.amount < 0 && t.type !== 'transfer' && withinAmount(t) && t.category === sub.category
+    )
+    if (byCategory.length > 0) {
+      const last = byCategory.reduce((a, b) => (a.date > b.date ? a : b))
+      if (paidThrough(last)) return { dueDate: last.date, status: 'paid', transaction: last }
     }
   }
+
   return {
     dueDate: sub.nextDate,
     status: sub.nextDate < today ? 'overdue' : 'upcoming',
