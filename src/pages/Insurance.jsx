@@ -75,7 +75,7 @@ export default function Insurance() {
                   </div>
                 )}
                 <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700 }}>{formatPeso(r.premiumAmount)}</span>
+                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: r.due ? (r.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(r.premiumAmount)}</span>
                   <span className="small muted">{freqLabel(r.frequency)}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</span>
                 </div>
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>

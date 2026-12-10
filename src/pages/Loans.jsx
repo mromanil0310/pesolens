@@ -42,7 +42,7 @@ export default function Loans() {
     return accounts.filter((a) => a.type === 'credit').map((a) => {
       const accTxns = txnsByAccount.get(a.id) || []
       const balance = accountBalance(a, accTxns)
-      return { ...a, balance, ...cardStatus(balance, accTxns) }
+      return { ...a, balance, ...cardStatus(balance, accTxns, a.dueDay) }
     })
   }, [accounts, txnsByAccount])
 
@@ -50,8 +50,15 @@ export default function Loans() {
 
   const monthlyDue = totalMonthlyDue(loans)
   const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0) + cardRows.reduce((a, c) => a + Math.max(0, c.balance), 0)
-  const needsAttentionCount = rows.filter((r) => needsAttention(r)).length
-    + cardRows.filter((c) => cardNeedsAttention(c.balance, txnsByAccount.get(c.id) || [])).length
+  const loansNeedingAttention = rows.filter((r) => needsAttention(r)).length
+  const cardsNeedingAttention = cardRows.filter((c) => c.status === 'due' || c.status === 'overdue').length
+  const needsAttentionCount = loansNeedingAttention + cardsNeedingAttention
+  const needsAttentionLabel = () => {
+    const parts = []
+    if (cardsNeedingAttention > 0) parts.push(`${cardsNeedingAttention} credit card${cardsNeedingAttention === 1 ? '' : 's'}`)
+    if (loansNeedingAttention > 0) parts.push(`${loansNeedingAttention} loan${loansNeedingAttention === 1 ? '' : 's'}`)
+    return parts.length ? parts.join(', ') : 'Nothing due'
+  }
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
   const payableAccounts = (accounts || []).filter((a) => a.type !== 'credit')
 
@@ -62,7 +69,7 @@ export default function Loans() {
       <div className="page-head row between wrap">
         <div><h1>Loans &amp; Credit Cards</h1><p>Personal loans, auto loans, credit cards and other debts.</p></div>
         <div className="row" style={{ gap: 8 }}>
-          <Button variant="ghost" onClick={() => setEditingCard('new')}><Plus size={18} /> Add credit card</Button>
+          <Button variant="primary" onClick={() => setEditingCard('new')}><Plus size={18} /> Add credit card</Button>
           <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add loan</Button>
         </div>
       </div>
@@ -71,7 +78,7 @@ export default function Loans() {
         <div className="grid cols-3 mb">
           <div className="card stat"><span className="label">Total remaining</span><span className="value">{formatPeso(totalRemaining)}</span></div>
           <div className="card stat"><span className="label">Monthly due</span><span className="value">{formatPeso(monthlyDue)}</span></div>
-          <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: needsAttentionCount ? 'var(--warn)' : 'var(--good)' }}>{needsAttentionCount} item{needsAttentionCount === 1 ? '' : 's'}</span></div>
+          <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: needsAttentionCount ? 'var(--warn)' : 'var(--good)' }}>{needsAttentionLabel()}</span></div>
         </div>
       )}
 
@@ -91,7 +98,7 @@ export default function Loans() {
                 </div>
                 {r.lender && <div className="small muted mt-sm">{r.lender}</div>}
                 <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: r.remaining > 0 ? 'var(--danger)' : 'var(--navy-900)' }}>{formatPeso(r.remaining)}</span>
+                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: needsAttention(r) ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(r.remaining)}</span>
                   <span className="small muted">remaining · {formatPeso(r.monthlyDue)}/mo</span>
                 </div>
                 <div className="small muted mt-sm">{r.monthsPaid} month{r.monthsPaid === 1 ? '' : 's'} paid{r.monthsLeft ? ` · ${r.monthsLeft} to go` : ''}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</div>
@@ -134,7 +141,7 @@ export default function Loans() {
                 </div>
                 {c.institution && <div className="small muted mt-sm">{c.institution}</div>}
                 <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: c.balance > 0 ? 'var(--danger)' : 'var(--navy-900)' }}>{formatPeso(Math.max(0, c.balance))}</span>
+                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: (c.status === 'due' || c.status === 'overdue') ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(Math.max(0, c.balance))}</span>
                   <span className="small muted">owed</span>
                 </div>
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -142,6 +149,10 @@ export default function Loans() {
                     <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> No balance owed</Badge>
                   ) : c.status === 'paid' ? (
                     <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid {formatDate(c.lastPaymentDate)}</Badge>
+                  ) : c.status === 'overdue' ? (
+                    <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(c.dueDate)}</Badge>
+                  ) : c.dueDate ? (
+                    <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(c.dueDate)}</Badge>
                   ) : (
                     <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Not paid this month</Badge>
                   )}
@@ -319,6 +330,7 @@ function CreditCardModal({ card, txnsByAccount, onClose, onSaved }) {
   const [name, setName] = useState(card?.name || '')
   const [institution, setInstitution] = useState(card?.institution || '')
   const [owed, setOwed] = useState(card ? String(toPesos(accountBalance(card, txnsByAccount.get(card.id) || []))) : '')
+  const [dueDay, setDueDay] = useState(card?.dueDay ? String(card.dueDay) : '')
   const [notes, setNotes] = useState(card?.notes || '')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -327,7 +339,8 @@ function CreditCardModal({ card, txnsByAccount, onClose, onSaved }) {
     const desiredBalance = toCentavos(owed)
     const net = (txnsByAccount.get(card?.id) || []).reduce((s, t) => s + (t.amount || 0), 0)
     const openingBalance = desiredBalance + net // balance = opening - net, so opening = balance + net
-    const data = { name: name.trim(), institution: institution.trim(), notes: notes.trim(), openingBalance }
+    const parsedDueDay = dueDay ? Math.max(1, Math.min(31, Math.round(Number(dueDay)))) : null
+    const data = { name: name.trim(), institution: institution.trim(), notes: notes.trim(), openingBalance, dueDay: parsedDueDay }
     if (card) {
       await db.accounts.update(card.id, data)
       onSaved('Credit card updated.')
@@ -355,9 +368,14 @@ function CreditCardModal({ card, txnsByAccount, onClose, onSaved }) {
         <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. BPI Credit Card" autoFocus /></Field>
         <Field label="Institution (optional)"><input value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="e.g. BPI" /></Field>
       </div>
-      <Field label="Amount owed right now (₱)" hint="Varies month to month — update it as your statement changes, or let a recorded payment bring it down.">
-        <input inputMode="decimal" value={owed} onChange={(e) => setOwed(e.target.value)} placeholder="0.00" />
-      </Field>
+      <div className="inline-fields">
+        <Field label="Amount owed right now (₱)" hint="Varies month to month — update it as your statement changes, or let a recorded payment bring it down.">
+          <input inputMode="decimal" value={owed} onChange={(e) => setOwed(e.target.value)} placeholder="0.00" />
+        </Field>
+        <Field label="Due day of month (optional)" hint="Recurring — which day it's due each month.">
+          <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} placeholder="e.g. 15" />
+        </Field>
+      </div>
       <Field label="Notes (optional)"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       {card?.isSample && <div className="banner sample">This is sample data. Remove all sample data from Settings.</div>}
     </Modal>

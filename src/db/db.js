@@ -116,6 +116,7 @@ export async function createAccount(data) {
     openingBalance: data.openingBalance || 0, // centavos
     currency: data.currency || 'PHP',
     notes: data.notes || '',
+    dueDay: data.dueDay || null, // a credit card's recurring monthly due day (1-31), if set
     isSample: data.isSample ? 1 : 0,
     archived: 0,
     createdAt: Date.now(),
