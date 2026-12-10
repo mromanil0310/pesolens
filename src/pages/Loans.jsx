@@ -48,8 +48,9 @@ export default function Loans() {
 
   if (loans === null || accounts === null || txns === null) return <Spinner />
 
-  const monthlyDue = totalMonthlyDue(loans)
-  const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0) + cardRows.reduce((a, c) => a + Math.max(0, c.balance), 0)
+  const cardsOwed = cardRows.reduce((a, c) => a + Math.max(0, c.balance), 0)
+  const monthlyDue = totalMonthlyDue(loans) + cardsOwed
+  const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0) + cardsOwed
   const loansNeedingAttention = rows.filter((r) => needsAttention(r)).length
   const cardsNeedingAttention = cardRows.filter((c) => c.status === 'due' || c.status === 'overdue').length
   const needsAttentionCount = loansNeedingAttention + cardsNeedingAttention
