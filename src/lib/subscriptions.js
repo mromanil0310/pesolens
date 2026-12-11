@@ -153,36 +153,27 @@ const SUB_PERIOD = { weekly: 7, biweekly: 14 }
  * confirmed and never refreshed, so a subscription charged steadily every
  * month (paid on, say, the 6th) stays correctly "Paid" even though
  * `nextDate` still points at whichever future charge it was first estimated
- * at. Matching is tried two ways: first by merchant (same description key as
- * when the subscription was detected), then — since a manually-added
- * subscription's merchantKey is synthetic and can never match a real
- * description — by category, for a transaction recorded as this
- * subscription's payment (see "Record payment" in Subscriptions.jsx).
+ * at. A payment counts if it was recorded against this subscription (the
+ * `subscriptionId` set by "Record payment"), whatever its amount, or if its
+ * description and amount match the merchant it was detected from. Category is
+ * deliberately not used: it can't tell two subscriptions apart.
  */
 export function subscriptionDue(sub, txns, { amountTolerance = 0.15, today = todayISO() } = {}) {
   if (!sub?.nextDate) return null
   const withinAmount = (t) => sub.amount <= 0 || Math.abs(Math.abs(t.amount) - sub.amount) / sub.amount <= amountTolerance
-  const paidThrough = (t) => estimateNext(t.date, { frequency: sub.frequency, period: SUB_PERIOD[sub.frequency] }) > today
 
-  const byMerchant = (txns || []).filter((t) =>
-    t.amount < 0 && t.type !== 'transfer' && withinAmount(t) &&
-    merchantKey(t.originalDescription || t.description) === sub.merchantKey
+  const payments = (txns || []).filter((t) =>
+    t.amount < 0 && t.type !== 'transfer' &&
+    (t.subscriptionId != null
+      ? t.subscriptionId === sub.id
+      : withinAmount(t) && merchantKey(t.originalDescription || t.description) === sub.merchantKey)
   )
-  if (byMerchant.length > 0) {
-    const last = byMerchant.reduce((a, b) => (a.date > b.date ? a : b))
+  if (payments.length > 0) {
+    const last = payments.reduce((a, b) => (a.date > b.date ? a : b))
+    const coveredThrough = estimateNext(last.date, { frequency: sub.frequency, period: SUB_PERIOD[sub.frequency] })
     // dueDate is the actual payment date here, not the projected next due —
     // "Paid" should read as when it was paid, not when it's paid through.
-    if (paidThrough(last)) return { dueDate: last.date, status: 'paid', transaction: last }
-  }
-
-  if (sub.category) {
-    const byCategory = (txns || []).filter((t) =>
-      t.amount < 0 && t.type !== 'transfer' && withinAmount(t) && t.category === sub.category
-    )
-    if (byCategory.length > 0) {
-      const last = byCategory.reduce((a, b) => (a.date > b.date ? a : b))
-      if (paidThrough(last)) return { dueDate: last.date, status: 'paid', transaction: last }
-    }
+    if (coveredThrough > today) return { dueDate: last.date, status: 'paid', transaction: last }
   }
 
   return {

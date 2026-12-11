@@ -123,7 +123,7 @@ export default function Subscriptions() {
           </div>
         )}
       </Card>
-      <p className="small muted mt">A due date counts as paid when a matching transaction is found — same merchant, or recorded as this subscription's payment — within amount tolerance. PesoLens only matches, it never invents a payment.</p>
+      <p className="small muted mt">A due date counts as paid when a matching transaction is found — recorded here with Record payment, or from the same merchant at about the same amount. PesoLens only matches, it never invents a payment.</p>
 
       {editing && (
         <SubModal sub={editing === 'new' ? null : editing} accounts={accounts || []}
@@ -142,10 +142,8 @@ export default function Subscriptions() {
 /**
  * Records an actual money-out transaction for a subscription's current
  * cycle — prefilled with its usual amount but editable, the same mechanism
- * Insurance and Loans use. A manually-added subscription's merchantKey is
- * synthetic and can never match a real transaction's description (see
- * subscriptions.js), so without this there would be no way to ever mark one
- * paid; subscriptionDue() also matches by category for exactly this case.
+ * Insurance and Loans use. The row carries `subscriptionId` so it marks this
+ * subscription paid and no other (see subscriptionDue).
  */
 function RecordPaymentModal({ sub, accounts, onClose, onSaved }) {
   const toast = useToast()
@@ -167,7 +165,7 @@ function RecordPaymentModal({ sub, accounts, onClose, onSaved }) {
       notes: notes.trim(), accountId: Number(accountId), merchant: '', currency: 'PHP', reference: '',
       importSource: 'Manual', importBatchId: null, transferGroupId: null,
       dedupeHash: dedupeHash({ accountId: Number(accountId), date, amount: signed, description }),
-      reviewed: 1, isSample: 0, createdAt: Date.now(),
+      reviewed: 1, isSample: 0, createdAt: Date.now(), subscriptionId: sub.id,
     })
     onSaved()
   }
