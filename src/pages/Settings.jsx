@@ -149,7 +149,7 @@ export default function Settings() {
         </div>
         <div className="divider" />
         <div className="row between wrap" style={{ gap: 10 }}>
-          <div><div style={{ fontWeight: 600 }}>Restore from a backup</div><p className="small muted" style={{ margin: '3px 0 0' }}>This replaces all current data. We verify the file first.</p></div>
+          <div><div style={{ fontWeight: 600 }}>Restore from a backup</div><p className="small muted" style={{ margin: '3px 0 0' }}>This replaces your current data. We verify the file first.</p></div>
           <input ref={restoreRef} type="file" accept=".json,.pesobak,application/json,application/octet-stream" style={{ display: 'none' }} onChange={(e) => onRestoreFile(e.target.files[0])} />
           <Button variant="ghost" onClick={() => restoreRef.current?.click()}><Upload size={16} /> Choose backup file</Button>
         </div>
@@ -341,12 +341,15 @@ function RestoreModal({ preview, onClose, onDone }) {
   }
 
   const c = payload.counts || {}
+  const data = payload.data || {}
+  const kept = [!data.loans && 'loans', !data.insurancePolicies && 'insurance policies'].filter(Boolean)
   return (
     <Modal title="Restore this backup?" onClose={onClose}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" onClick={restore} disabled={busy}>{busy ? 'Restoring…' : 'Replace my data'}</Button></>}>
-      <div className="banner warn mb"><AlertTriangle size={18} /><span>This will <b>replace everything</b> currently in PesoLens with the backup's contents.</span></div>
+      <div className="banner warn mb"><AlertTriangle size={18} /><span>This will <b>replace your current data</b> with the backup's contents.</span></div>
       <p className="small muted">Backup created: {payload.createdAt ? formatDate(payload.createdAt.slice(0, 10)) : 'unknown'}</p>
-      <div className="small">Contains: <b>{c.accounts || 0}</b> accounts, <b>{c.transactions || 0}</b> transactions, <b>{c.budgets || 0}</b> budgets, <b>{c.subscriptions || 0}</b> subscriptions.</div>
+      <div className="small">Contains: <b>{c.accounts || 0}</b> accounts, <b>{c.transactions || 0}</b> transactions, <b>{c.budgets || 0}</b> budgets, <b>{c.subscriptions || 0}</b> subscriptions{data.insurancePolicies && <>, <b>{c.insurancePolicies || 0}</b> insurance policies</>}{data.loans && <>, <b>{c.loans || 0}</b> loans</>}.</div>
+      {kept.length > 0 && <p className="small muted">This backup has no {kept.join(' or ')}, so the ones on this device will be kept.</p>}
     </Modal>
   )
 }

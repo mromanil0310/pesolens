@@ -17,11 +17,11 @@ export { encrypt, decrypt, checksum }
 
 const MAGIC = 'PESOLENS-BACKUP'
 const FORMAT_VERSION = 1
-const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta', 'insurancePolicies']
+const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta', 'insurancePolicies', 'loans']
 // Tables added after FORMAT_VERSION 1 shipped. A backup written before they
-// existed won't have them — treat missing as empty rather than rejecting the
-// whole file, so an older backup stays restorable (QA-DEF-0005 principle).
-const OPTIONAL_TABLES = new Set(['insurancePolicies'])
+// were included won't have them. It stays restorable (QA-DEF-0005 principle),
+// and restoring it leaves those tables as they are on this device.
+const OPTIONAL_TABLES = new Set(['insurancePolicies', 'loans'])
 
 /** Read every table into a plain object. */
 export async function dumpDatabase() {
@@ -117,12 +117,16 @@ export async function readBackup(text, password) {
   return payload
 }
 
-/** Replace all current data with the backup's contents. Caller confirms first. */
+/**
+ * Replace current data with the backup's contents. Caller confirms first.
+ * A table the backup doesn't carry at all is left untouched, never cleared.
+ */
 export async function restoreBackup(payload) {
   await db.transaction('rw', TABLES.map((t) => db[t]), async () => {
     for (const t of TABLES) {
+      const rows = payload.data[t]
+      if (rows === undefined) continue
       await db[t].clear()
-      const rows = payload.data[t] || []
       if (rows.length) await db[t].bulkAdd(rows)
     }
   })
