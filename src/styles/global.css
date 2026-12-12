@@ -209,6 +209,9 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 }
 .card.pad-lg { padding: 22px; }
 .card-title { font-size: 14px; font-weight: 650; color: var(--heading); margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* Card titles are real headings for screen readers; they look the same as before. */
+.card-title h2 { font: inherit; letter-spacing: inherit; margin: 0; }
+h2.card-title { letter-spacing: normal; }
 .grid { display: grid; gap: 16px; }
 .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
 .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }

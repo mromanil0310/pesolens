@@ -17,7 +17,8 @@ import {
 import { findTransferCandidates } from '../lib/transfers.js'
 import { formatPeso, formatPesoCompact } from '../lib/money.js'
 import { formatDate, currentMonthKey, formatMonth, addMonths } from '../lib/format.js'
-import { Card, Button, EmptyState, Spinner, CatDot, Badge } from '../components/ui.jsx'
+import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
+import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
 import { categoryColor } from '../state/store.jsx'
 import OnboardingTour from '../components/Onboarding.jsx'
 
@@ -82,7 +83,7 @@ export default function Dashboard() {
           <p>Your money at a glance — {formatMonth(activeMonth)}.</p>
         </div>
         {hasData && months.length > 0 && (
-          <select style={{ width: 'auto' }} value={activeMonth} onChange={(e) => setMonth(e.target.value)}>
+          <select aria-label="Show month" style={{ width: 'auto' }} value={activeMonth} onChange={(e) => setMonth(e.target.value)}>
             {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
           </select>
         )}
@@ -131,7 +132,7 @@ export default function Dashboard() {
                 <EmptyState title="No spending this month" />
               ) : (
                 <div className="row" style={{ gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div style={{ width: 170, height: 170, flex: 'none' }}>
+                  <ChartFrame label="Spending by category" summary={summarizeCategories(byCategory)} style={{ width: 170, height: 170, flex: 'none' }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie data={byCategory} dataKey="amount" nameKey="category" cx="50%" cy="50%" innerRadius={48} outerRadius={80} paddingAngle={2}>
@@ -140,7 +141,7 @@ export default function Dashboard() {
                         <Tooltip formatter={(v) => formatPeso(v)} contentStyle={tipStyle} itemStyle={{ color: 'var(--ink)' }} />
                       </PieChart>
                     </ResponsiveContainer>
-                  </div>
+                  </ChartFrame>
                   <div style={{ flex: 1, minWidth: 180 }}>
                     {byCategory.map((d) => (
                       <div key={d.category} className="cat-row">
@@ -156,7 +157,7 @@ export default function Dashboard() {
 
             {/* Monthly trend */}
             <Card title="Money In vs Money Out (6 months)">
-              <div style={{ width: '100%', height: 210 }}>
+              <ChartFrame label="Money In versus Money Out, last 6 months" summary={summarizeTrend(trend)} style={{ width: '100%', height: 210 }}>
                 <ResponsiveContainer>
                   <BarChart data={trend} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
@@ -168,7 +169,7 @@ export default function Dashboard() {
                     <Bar dataKey="expenses" name="Money Out" fill={palette.moneyOut} radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </ChartFrame>
             </Card>
           </div>
 
@@ -241,7 +242,7 @@ function Step({ n, title, children, to, cta, done }) {
       </div>
       <h4 style={{ margin: '10px 0 6px' }}>{title}</h4>
       <p className="small muted" style={{ minHeight: 40 }}>{children}</p>
-      <Link to={to}><Button variant="primary" size="sm" block>{cta} <ArrowRight size={14} /></Button></Link>
+      <Link to={to} className="btn primary sm block">{cta} <ArrowRight size={14} /></Link>
     </div>
   )
 }

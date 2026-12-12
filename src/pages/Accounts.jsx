@@ -160,7 +160,7 @@ export default function Accounts() {
 function AccountList({ title, list, onEdit, liability }) {
   return (
     <div className="grid cols-2">
-      <div style={{ gridColumn: '1 / -1' }} className="card-title">{title}</div>
+      <h2 style={{ gridColumn: '1 / -1' }} className="card-title">{title}</h2>
       {list.map((a) => {
         const Icon = TYPE_ICON[a.type] || Wallet
         return (
@@ -195,7 +195,7 @@ function AccountList({ title, list, onEdit, liability }) {
 function ObligationList({ title, icon: Icon, list, onOpen }) {
   return (
     <div className="grid cols-2">
-      <div style={{ gridColumn: '1 / -1' }} className="card-title">{title}</div>
+      <h2 style={{ gridColumn: '1 / -1' }} className="card-title">{title}</h2>
       {list.map((item) => (
         <Card key={item.id} onClick={onOpen} style={{ cursor: 'pointer' }}>
           <div className="row between">

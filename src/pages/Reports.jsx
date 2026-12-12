@@ -17,7 +17,8 @@ import { accountBalance } from '../db/db.js'
 import { formatPeso, formatPesoCompact, toPesos } from '../lib/money.js'
 import { formatMonth, currentMonthKey, todayISO } from '../lib/format.js'
 import { exportRowsCSV, exportReportExcel } from '../lib/exportData.js'
-import { Card, Button, Field, EmptyState, Spinner, CatDot, Badge } from '../components/ui.jsx'
+import { Card, Button, Field, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
+import { summarizeTrend } from '../lib/chartSummary.js'
 
 const tipStyle = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: 'var(--shadow-sm)', color: 'var(--ink)', fontSize: 13 }
 
@@ -129,7 +130,7 @@ export default function Reports() {
       </div>
 
       <Card title="Monthly cash-flow trend (12 months)" className="mb">
-        <div style={{ width: '100%', height: 260 }}>
+        <ChartFrame label="Money In, Money Out and net, last 12 months" summary={summarizeTrend(trend, { net: true })} style={{ width: '100%', height: 260 }}>
           <ResponsiveContainer>
             <LineChart data={trend} margin={{ top: 8, right: 10, left: -4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
@@ -141,7 +142,7 @@ export default function Reports() {
               <Line type="monotone" dataKey="net" name="Net" stroke={palette.net} strokeWidth={2} strokeDasharray="4 3" dot={false} />
             </LineChart>
           </ResponsiveContainer>
-        </div>
+        </ChartFrame>
       </Card>
 
       <div className="grid cols-2 mb">

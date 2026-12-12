@@ -266,7 +266,7 @@ function MappingStep({ parsed, mapping, setMapping, onBack, onNext, busy, instit
   return (
     <>
       <Card className="mb">
-        <div className="card-title">Match your statement's columns to PesoLens</div>
+        <h2 className="card-title">Match your statement's columns to PesoLens</h2>
         <p className="small muted" style={{ marginTop: -6 }}>We guessed these from your file's headers. Fix any that look wrong.</p>
         <div className="chips mb">
           <button className={`chip ${mapping.amountMode === 'single' ? 'active' : ''}`} onClick={() => setMapping((m) => ({ ...m, amountMode: 'single' }))}>One amount column</button>
@@ -295,7 +295,7 @@ function MappingStep({ parsed, mapping, setMapping, onBack, onNext, busy, instit
       </Card>
 
       <Card style={{ padding: 0 }} className="mb">
-        <div style={{ padding: '14px 18px 0' }} className="card-title">Preview ({okCount} of {previewRows.length} rows read correctly)</div>
+        <h2 style={{ padding: '14px 18px 0' }} className="card-title">Preview ({okCount} of {previewRows.length} rows read correctly)</h2>
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Date</th><th>Description</th><th style={{ textAlign: 'right' }}>Amount</th><th>Status</th></tr></thead>

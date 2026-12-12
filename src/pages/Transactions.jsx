@@ -116,7 +116,7 @@ export default function Transactions() {
             <div className="row wrap" style={{ gap: 10 }}>
               <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
                 <Search size={16} style={{ position: 'absolute', left: 11, top: 12, color: 'var(--muted)' }} />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description, category, notes…" style={{ paddingLeft: 34 }} />
+                <input aria-label="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description, category, notes…" style={{ paddingLeft: 34 }} />
               </div>
               {needsReviewCount > 0 && (
                 <button type="button" className={`chip ${needsOnly ? 'active' : ''}`} onClick={() => { setNeedsOnly((v) => !v); setLimit(PAGE) }}>
