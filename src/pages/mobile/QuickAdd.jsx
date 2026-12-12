@@ -111,6 +111,7 @@ export default function QuickAdd() {
 
   return (
     <>
+      <div className="page-head compact"><h1>Add</h1></div>
       <Link to="/today" className="today-strip">
         <span>Spent today <span className="small">(this device only)</span></span>
         <b>{formatPeso(spentToday)}</b>

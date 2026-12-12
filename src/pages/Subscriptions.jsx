@@ -68,12 +68,12 @@ export default function Subscriptions() {
         <Card title={<span>Possible subscriptions <Badge tone="warn">{suggestions.length} to review</Badge></span>} className="mb">
           <p className="small muted" style={{ marginTop: -6 }}>These look recurring. Confirm the real ones — PesoLens won't assume every repeat is a subscription.</p>
           {suggestions.map((s) => (
-            <div key={`${s.merchantKey}-${s.amount}`} className="row between" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', gap: 10, flexWrap: 'wrap' }}>
+            <div key={`${s.merchantKey}-${s.amount}`} className="suggest-row">
               <div>
                 <div style={{ fontWeight: 600 }}>{s.name}</div>
                 <div className="small muted">{formatPeso(s.amount)} · {FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency} · seen {s.count}× · ~{formatPeso(annualizedCost(s.amount, s.frequency))}/yr</div>
               </div>
-              <div className="row" style={{ gap: 6 }}>
+              <div className="suggest-actions">
                 <Button size="sm" variant="primary" onClick={() => confirm(s)}><Check size={14} /> It's a subscription</Button>
                 <Button size="sm" variant="ghost" onClick={() => ignore(s)}><X size={14} /> No</Button>
               </div>
@@ -88,7 +88,26 @@ export default function Subscriptions() {
             {suggestions.length > 0 ? 'Confirm one of the suggestions above, or add a subscription manually.' : 'Import more transactions and PesoLens will spot recurring payments, or add one yourself.'}
           </EmptyState>
         ) : (
-          <div className="table-wrap">
+          <>
+          <ul className="item-list narrow-only">
+            {rows.map((s) => (
+              <li key={s.id} className="item item-stack">
+                <div className="item-top">
+                  <span className="item-title">{s.name}{s.isSample ? ' ' : ''}{s.isSample ? <Badge>Sample</Badge> : null}</span>
+                  <span className="amt" style={{ color: s.due ? (s.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(s.amount)}</span>
+                </div>
+                <div className="item-meta">{FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency} · {formatPeso(annualizedCost(s.amount, s.frequency))}/yr</div>
+                {s.due && <div className="item-tags"><DueBadge due={s.due} /></div>}
+                <div className="item-actions">
+                  {s.due && s.due.status !== 'paid' && (
+                    <Button size="sm" variant="ghost" onClick={() => setPayingDue(s)}><Wallet size={14} /> Record payment</Button>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`}><Pencil size={14} /> Edit</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="table-wrap wide-only">
             <table className="data">
               <thead><tr><th>Name</th><th>Amount</th><th>Frequency</th><th>Status</th><th>Per year</th><th></th></tr></thead>
               <tbody>
@@ -99,15 +118,7 @@ export default function Subscriptions() {
                     <td><Badge>{FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency}</Badge></td>
                     <td className="small nowrap">
                       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                        {s.due ? (
-                          s.due.status === 'paid' ? (
-                            <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid {formatDate(s.due.dueDate)}</Badge>
-                          ) : s.due.status === 'overdue' ? (
-                            <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(s.due.dueDate)}</Badge>
-                          ) : (
-                            <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(s.due.dueDate)}</Badge>
-                          )
-                        ) : <span className="muted">—</span>}
+                        {s.due ? <DueBadge due={s.due} /> : <span className="muted">—</span>}
                         {s.due && s.due.status !== 'paid' && (
                           <Button size="sm" variant="ghost" onClick={() => setPayingDue(s)}>
                             <Wallet size={14} /> Record payment
@@ -122,6 +133,7 @@ export default function Subscriptions() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Card>
       {cancelled.length > 0 && (
@@ -151,6 +163,13 @@ export default function Subscriptions() {
       )}
     </>
   )
+}
+
+/** Paid / Overdue / Due badge, shared by the table row and the narrow-screen card. */
+function DueBadge({ due }) {
+  if (due.status === 'paid') return <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid {formatDate(due.dueDate)}</Badge>
+  if (due.status === 'overdue') return <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(due.dueDate)}</Badge>
+  return <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(due.dueDate)}</Badge>
 }
 
 /**

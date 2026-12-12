@@ -186,7 +186,20 @@ export default function Transactions() {
             {filtered.length === 0 ? (
               <EmptyState icon={<Search size={24} />} title="No matching transactions">Try clearing your search or filters.</EmptyState>
             ) : (
-              <div className="table-wrap">
+              <>
+              <div className="narrow-only">
+                <label className="item-selectall">
+                  <input type="checkbox" className="sel-box" checked={allVisibleTicked} onChange={toggleVisible} />
+                  Select all shown
+                </label>
+                <ul className="item-list">
+                  {visible.map((t) => (
+                    <TxnItem key={t.id} t={t} selected={selected.has(t.id)} onToggle={() => toggleRow(t.id)}
+                      onEdit={() => setEditing(t)} accountLabel={accountName.get(t.accountId) || '—'} />
+                  ))}
+                </ul>
+              </div>
+              <div className="table-wrap wide-only">
                 <table className="data">
                   <thead>
                     <tr>
@@ -220,6 +233,7 @@ export default function Transactions() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </Card>
           {limit < filtered.length && (
@@ -241,6 +255,35 @@ export default function Transactions() {
         />
       )}
     </>
+  )
+}
+
+/**
+ * One transaction as a compact row for narrow screens (replaces the wide
+ * table there). The same data and actions as the table row: tick to select,
+ * tap the row to edit. The tick has its own 44px tap area.
+ */
+function TxnItem({ t, selected, onToggle, onEdit, accountLabel }) {
+  return (
+    <li className={`item ${selected ? 'selected' : ''}`}>
+      <label className="item-pick">
+        <input type="checkbox" className="sel-box" checked={selected} onChange={onToggle} aria-label={`Select ${t.description}`} />
+      </label>
+      <button type="button" className="item-main" onClick={onEdit} aria-label={`Edit ${t.description}`}>
+        <span className="item-top">
+          <span className="item-title">{t.description}</span>
+          <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>
+        </span>
+        <span className="item-meta">{formatDate(t.date)} · {accountLabel}</span>
+        <span className="item-tags">
+          {t.type === 'transfer'
+            ? <Badge tone="transfer">Transfer</Badge>
+            : <span className="row" style={{ gap: 7 }}><CatDot color={categoryColor(t.category)} /><span className="small">{t.category}</span></span>}
+          {!t.reviewed && t.category === 'Uncategorized' && <Badge tone="warn">Needs review</Badge>}
+        </span>
+        {t.notes && <span className="item-meta">{t.notes}</span>}
+      </button>
+    </li>
   )
 }
 
