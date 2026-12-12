@@ -3,10 +3,10 @@ import { Shield, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTriangl
 import { db, dedupeHash } from '../db/db.js'
 import { deriveType } from '../lib/categorize.js'
 import { useTransactions, useInsurancePolicies, useAccounts, useToast } from '../state/store.jsx'
-import { INSURANCE_TYPES, INSURANCE_FREQUENCIES, policyDueSchedule, nearestDue, monthlyCost, annualCost } from '../lib/insurance.js'
+import { INSURANCE_TYPES, INSURANCE_FREQUENCIES, policyDueSchedule, nearestDue, totalDueInMonth, annualCost } from '../lib/insurance.js'
 import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
-import { formatDate, todayISO } from '../lib/format.js'
+import { formatDate, todayISO, currentMonthKey } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
 
 const TYPE_TONE = { life: 'teal', health: 'good', car: 'navy', other: '' }
@@ -32,7 +32,7 @@ export default function Insurance() {
 
   if (policies === null || txns === null || accounts === null) return <Spinner />
 
-  const monthlyTotal = policies.reduce((a, p) => a + monthlyCost(p.premiumAmount, p.frequency), 0)
+  const dueThisMonth = totalDueInMonth(policies, currentMonthKey())
   const annualTotal = policies.reduce((a, p) => a + annualCost(p.premiumAmount, p.frequency), 0)
   const dueSoonCount = rows.filter((r) => r.due && r.due.status !== 'paid').length
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
@@ -48,7 +48,7 @@ export default function Insurance() {
 
       {policies.length > 0 && (
         <div className="grid cols-3 mb">
-          <div className="card stat"><span className="label">About per month</span><span className="value">{formatPeso(Math.round(monthlyTotal))}</span></div>
+          <div className="card stat"><span className="label">Due this month</span><span className="value">{formatPeso(Math.round(dueThisMonth))}</span></div>
           <div className="card stat"><span className="label">Per year</span><span className="value">{formatPeso(Math.round(annualTotal))}</span></div>
           <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: dueSoonCount ? 'var(--warn)' : 'var(--good)' }}>{dueSoonCount} polic{dueSoonCount === 1 ? 'y' : 'ies'}</span></div>
         </div>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from '../testkit/expect.js'
 import {
   INSURANCE_TYPES, dueDatesInRange, matchDuesToPayments, policyDueSchedule, nearestDue,
-  monthlyCost, annualCost,
+  monthlyCost, annualCost, dueInMonth, totalDueInMonth,
 } from '../lib/insurance.js'
 
 describe('insurance policy types', () => {
@@ -137,5 +137,40 @@ describe('policyDueSchedule + nearestDue', () => {
 
   it('nearestDue returns null for an empty schedule', () => {
     expect(nearestDue([], '2026-03-15')).toBeNull()
+  })
+})
+
+describe('dueInMonth — what is actually billed in a calendar month', () => {
+  const quarterly = { startDate: '2026-12-26', frequency: 'quarterly', premiumAmount: 1250000 }
+
+  it('a quarterly premium shows only in its due months', () => {
+    expect(dueInMonth(quarterly, '2026-12')).toBe(1250000)
+    expect(dueInMonth(quarterly, '2027-01')).toBe(0)
+    expect(dueInMonth(quarterly, '2027-02')).toBe(0)
+    expect(dueInMonth(quarterly, '2027-03')).toBe(1250000)
+  })
+
+  it('a monthly premium shows every month', () => {
+    const monthly = { startDate: '2026-05-10', frequency: 'monthly', premiumAmount: 100000 }
+    expect(['2026-12', '2027-01', '2027-02'].map((m) => dueInMonth(monthly, m))).toEqual([100000, 100000, 100000])
+  })
+
+  it('a yearly premium shows once a year', () => {
+    const annual = { startDate: '2026-03-15', frequency: 'annual', premiumAmount: 1200000 }
+    expect(dueInMonth(annual, '2027-02')).toBe(0)
+    expect(dueInMonth(annual, '2027-03')).toBe(1200000)
+    expect(dueInMonth(annual, '2027-04')).toBe(0)
+  })
+
+  it('uses an adjusted installment, and nothing after the end date', () => {
+    const adjusted = { ...quarterly, adjustments: { '2027-03-26': 1300000 }, endDate: '2027-04-30' }
+    expect(dueInMonth(adjusted, '2027-03')).toBe(1300000)
+    expect(dueInMonth(adjusted, '2027-06')).toBe(0)
+  })
+
+  it('totalDueInMonth adds every policy', () => {
+    const monthly = { startDate: '2026-05-10', frequency: 'monthly', premiumAmount: 100000 }
+    expect(totalDueInMonth([quarterly, monthly], '2027-01')).toBe(100000)
+    expect(totalDueInMonth([quarterly, monthly], '2027-03')).toBe(1350000)
   })
 })

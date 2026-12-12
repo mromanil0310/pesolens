@@ -80,7 +80,7 @@ export default function Loans() {
       {(rows.length > 0 || cardRows.length > 0) && (
         <div className="grid cols-3 mb">
           <div className="card stat"><span className="label">Total remaining</span><span className="value">{formatPeso(totalRemaining)}</span></div>
-          <div className="card stat"><span className="label">Monthly due</span><span className="value">{formatPeso(monthlyDue)}</span></div>
+          <div className="card stat"><span className="label">Due this month</span><span className="value">{formatPeso(monthlyDue)}</span></div>
           <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: needsAttentionCount ? 'var(--warn)' : 'var(--good)' }}>{needsAttentionLabel()}</span></div>
         </div>
       )}

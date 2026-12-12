@@ -58,7 +58,7 @@ export default function Subscriptions() {
 
       {rows.length > 0 && (
         <div className="grid cols-3 mb">
-          <div className="card stat"><span className="label">About per month</span><span className="value">{formatPeso(Math.round(monthlyTotal))}</span></div>
+          <div className="card stat"><span className="label">Due this month</span><span className="value">{formatPeso(Math.round(monthlyTotal))}</span></div>
           <div className="card stat"><span className="label">Per year</span><span className="value">{formatPeso(annualTotal)}</span></div>
           <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: needsAttentionCount ? 'var(--warn)' : 'var(--good)' }}>{needsAttentionCount} subscription{needsAttentionCount === 1 ? '' : 's'}</span></div>
         </div>

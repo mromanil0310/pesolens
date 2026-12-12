@@ -78,6 +78,21 @@ export function dueDatesInRange(policy, fromISO, toISO) {
 }
 
 /**
+ * What is actually billed in one calendar month (`YYYY-MM`), in centavos: the
+ * premium of every due that falls in it — adjusted amounts included — or 0 when
+ * the policy isn't billed that month (e.g. a quarterly policy in its off months).
+ */
+export function dueInMonth(policy, month) {
+  return dueDatesInRange(policy, `${month}-01`, `${month}-31`)
+    .reduce((sum, d) => sum + (premiumFor(policy, d) || 0), 0)
+}
+
+/** `dueInMonth` summed over every policy. */
+export function totalDueInMonth(policies, month) {
+  return (policies || []).reduce((sum, p) => sum + dueInMonth(p, month), 0)
+}
+
+/**
  * Match each due date to a payment. A payment recorded against this policy's due
  * (`insuranceId` + `insuranceDue`) always counts, whatever its amount or date.
  * Otherwise the best candidate is a money-out, non-transfer, unlinked transaction categorized "Insurance" — restricted to the policy's

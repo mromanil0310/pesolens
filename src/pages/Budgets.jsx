@@ -125,7 +125,9 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, ac
   async function save() {
     const cents = auto ? autoCents : toCentavos(limit)
     if (!category) return toast.push('Pick a category.', 'warn')
-    if (cents <= 0) {
+    // Insurance can legitimately be 0 in a month nothing is billed; only refuse when no policy exists.
+    const nothingTracked = category === 'Insurance' ? policies.length === 0 : cents <= 0
+    if (nothingTracked) {
       return toast.push(
         auto
           ? category === 'Debt Payments'
@@ -150,7 +152,9 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, ac
   const hint = auto
     ? category === 'Debt Payments'
       ? 'Automatically set from your Loans page\'s monthly dues plus your credit cards\' balances owed (Accounts page) — change those there, not here.'
-      : `Automatically set from your current monthly dues — add, remove or edit one on the ${pageName} page to change this.`
+      : category === 'Insurance'
+        ? 'Automatically set from the premiums due this month — a policy billed every 3 months only counts in the months it is due. Change a policy on the Insurance page to change this.'
+        : `Automatically set from your current monthly dues — add, remove or edit one on the ${pageName} page to change this.`
     : locked
       ? "Rent is a fixed monthly commitment and can't be edited here — delete this budget and set it again if the amount genuinely changed."
       : 'PesoLens warns you as you approach and exceed this amount.'
