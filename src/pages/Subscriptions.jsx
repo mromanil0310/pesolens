@@ -32,6 +32,7 @@ export default function Subscriptions() {
     const existing = handled.get(d.merchantKey)
     return !existing // only show detections we haven't confirmed/ignored
   })
+  const cancelled = subs.filter((s) => s.status === 'cancelled')
   const monthlyTotal = totalMonthlyCost(rows)
   const annualTotal = rows.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
   const needsAttentionCount = rows.filter((r) => r.due && r.due.status !== 'paid').length
@@ -67,7 +68,7 @@ export default function Subscriptions() {
         <Card title={<span>Possible subscriptions <Badge tone="warn">{suggestions.length} to review</Badge></span>} className="mb">
           <p className="small muted" style={{ marginTop: -6 }}>These look recurring. Confirm the real ones — PesoLens won't assume every repeat is a subscription.</p>
           {suggestions.map((s) => (
-            <div key={s.merchantKey} className="row between" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', gap: 10, flexWrap: 'wrap' }}>
+            <div key={`${s.merchantKey}-${s.amount}`} className="row between" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', gap: 10, flexWrap: 'wrap' }}>
               <div>
                 <div style={{ fontWeight: 600 }}>{s.name}</div>
                 <div className="small muted">{formatPeso(s.amount)} · {FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency} · seen {s.count}× · ~{formatPeso(annualizedCost(s.amount, s.frequency))}/yr</div>
@@ -123,6 +124,19 @@ export default function Subscriptions() {
           </div>
         )}
       </Card>
+      {cancelled.length > 0 && (
+        <Card title="Cancelled" className="mt">
+          {cancelled.map((s) => (
+            <div key={s.id} className="entry-row">
+              <div>{s.name} <span className="small muted">· {formatPeso(s.amount)}</span></div>
+              <Button size="sm" variant="ghost" onClick={async () => {
+                await db.subscriptions.update(s.id, { status: 'confirmed' })
+                toast.push(`${s.name} is active again.`, 'good')
+              }}>Reactivate</Button>
+            </div>
+          ))}
+        </Card>
+      )}
       <p className="small muted mt">A due date counts as paid when a matching transaction is found — recorded here with Record payment, or from the same merchant at about the same amount. PesoLens only matches, it never invents a payment.</p>
 
       {editing && (
@@ -194,6 +208,7 @@ function SubModal({ sub, accounts, onClose, onSaved }) {
   const [amount, setAmount] = useState(sub ? String(toPesos(sub.amount)) : '')
   const [frequency, setFrequency] = useState(sub?.frequency || 'monthly')
   const [nextDate, setNextDate] = useState(sub?.nextDate || todayISO())
+  const [accountId, setAccountId] = useState(String((sub ? sub.accountId : accounts[0]?.id) || ''))
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   async function save() {
@@ -201,18 +216,22 @@ function SubModal({ sub, accounts, onClose, onSaved }) {
     const cents = toCentavos(amount)
     if (cents <= 0) return toast.push('Enter an amount.', 'warn')
     if (sub) {
-      await db.subscriptions.update(sub.id, { name: name.trim(), amount: cents, frequency, nextDate })
+      await db.subscriptions.update(sub.id, { name: name.trim(), amount: cents, frequency, nextDate, accountId: accountId ? Number(accountId) : null })
       onSaved('Subscription updated.')
     } else {
       await db.subscriptions.add({
         name: name.trim(), merchantKey: `manual-${name.trim().toLowerCase()}`, amount: cents, frequency,
-        nextDate, category: 'Subscriptions', accountId: accounts[0]?.id || null, status: 'confirmed', count: 0,
+        nextDate, category: 'Subscriptions', accountId: accountId ? Number(accountId) : null, status: 'confirmed', count: 0,
         isSample: 0, createdAt: Date.now(),
       })
       onSaved('Subscription added.')
     }
   }
   async function remove() { await db.subscriptions.delete(sub.id); onSaved('Subscription removed.') }
+  async function cancelSubscription() {
+    await db.subscriptions.update(sub.id, { status: 'cancelled' })
+    onSaved('Marked as cancelled. Its past payments stay in your records.')
+  }
 
   return (
     <Modal title={sub ? 'Edit subscription' : 'Add subscription'} onClose={onClose}
@@ -220,8 +239,9 @@ function SubModal({ sub, accounts, onClose, onSaved }) {
         {sub && (confirmDelete
           ? <Button variant="danger" onClick={remove}><Trash2 size={16} /> Confirm delete</Button>
           : <Button variant="danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete</Button>)}
+        {sub && <Button variant="ghost" onClick={cancelSubscription}>I cancelled it</Button>}
         <span className="spacer" />
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="ghost" onClick={onClose}>Close</Button>
         <Button variant="primary" onClick={save}>{sub ? 'Save' : 'Add'}</Button>
       </>}>
       <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Netflix" autoFocus /></Field>
@@ -229,7 +249,13 @@ function SubModal({ sub, accounts, onClose, onSaved }) {
         <Field label="Amount (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="549" /></Field>
         <Field label="Frequency"><select value={frequency} onChange={(e) => setFrequency(e.target.value)}>{FREQ.map((f) => <option key={f[0]} value={f[0]}>{f[1]}</option>)}</select></Field>
       </div>
-      <Field label="Next payment date"><input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} /></Field>
+      <div className="inline-fields">
+        <Field label="Next payment date"><input type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} /></Field>
+        <Field label="Paid from account"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+          <option value="">Not set</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select></Field>
+      </div>
     </Modal>
   )
 }

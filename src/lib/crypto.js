@@ -12,10 +12,18 @@
 // context/2026-12-08_Implementation-Prompt-Refined.md §2.2 — not something
 // to change unilaterally here.)
 
-function buf2b64(buf) {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
+// Converted in slices: spreading a whole large buffer into one call overflows
+// the call stack (big backups, transfer files with photos).
+const SLICE = 0x8000
+export function buf2b64(buf) {
+  const bytes = new Uint8Array(buf)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += SLICE) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + SLICE))
+  }
+  return btoa(binary)
 }
-function b642buf(b64) {
+export function b642buf(b64) {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 }
 

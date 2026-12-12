@@ -49,16 +49,15 @@ accounting software** — keep it simple, accurate, and private over clever.
 - `npm run verify` — `build` + `scan:bundle` (checks `dist/` for forbidden network hosts) + `test`; the full gate
 
 ## Open risks / notes
-- **Two-device transfer (`.peso` export/import, Settings) is unverified on a physical device.**
-  The data layer (idempotency, atomicity, crypto) is covered by automated tests and a live-browser
-  dry run in this environment, but an actual second device, AirDrop/Share Sheet, and iOS Safari PWA
-  install/offline behavior have not been run — see `docs/MANUAL-QA-CHECKLIST.md`.
-- **Camera/OCR receipt capture does not exist.** Only a pure, tested text parser
-  (`src/lib/ocrParser.js`) exists, built against synthetic fixtures. No camera UI, and no OCR
-  engine, is wired up — see `context/2026-12-08_Phase5-OCR-Parser.md` for why that was deferred
-  (this environment can't measure the real-device bundle/memory/latency impact the decision turns
-  on, and Tesseract.js's default distribution fetches assets from a CDN, which the no-network rule
-  above would require vendoring first).
+- **Nothing has been run on a physical phone.** Install, offline, camera, Share Sheet, `.peso`
+  transfer between two real devices and OCR speed/memory are all unverified — see
+  `docs/MANUAL-QA-CHECKLIST.md`.
+- **OCR is on-device Tesseract.js (English), best-effort.** Every file it needs is served by the app
+  (`scripts/ocr-assets.mjs`); never let it fall back to a CDN. It adds `'wasm-unsafe-eval'` to the
+  CSP. Real photographed receipts are untested; nothing saves without the user checking it.
+- **Recorded payments are linked to their due** (`subscriptionId`, `insuranceId`/`insuranceDue`,
+  `loanId`). These links are not carried by `.peso` transfer, and deleting a whole account or
+  merging duplicate accounts does not take back a loan's paid month.
 - **PDF import is best-effort.** Text PDFs only; layouts vary, so parsed rows default to Money Out
   and are flagged for review. CSV/Excel are the reliable paths. Scanned/image PDFs are unsupported.
 - **Ambiguous dates** (both parts ≤ 12) default to **DD/MM/YYYY**; the import preview lets users

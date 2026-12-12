@@ -98,3 +98,30 @@ want a clean slate.
 ---
 
 That's it. The goal is simple: *"I finally understand where my money goes."*
+
+## 11. Phone and computer
+
+When you first open PesoLens, choose how this device is used:
+
+- **Mobile** — for recording: **Add**, **Scan**, **Today**, **Send**.
+- **Desktop** — your main records: statements, accounts, budgets, reports and more.
+
+You can change this later in **Settings**.
+
+**On the phone.** In **Add**, type the amount, tap a category and **Save**. **Today** shows what you
+recorded on this phone only. In **Scan**, take a photo of a receipt or choose screenshots, then tap
+**Check** and correct anything wrong before saving.
+
+**Moving it to your computer.**
+
+1. On the phone, open **Send**, set a password and tap **Make the file**.
+2. **Share** or **Save** it, and move it to your computer (AirDrop, cable or USB drive).
+3. On the computer, open **From phone**, choose the file and enter the password.
+4. Match the account names, untick anything you already have, and tap **Add to this computer**.
+
+Adding the same file twice never creates duplicates. If you forget the password, make a new file
+with "Include records already sent" ticked.
+
+**Receipts on the computer.** **Receipt Inbox** takes many pictures or a ZIP of them. If a receipt
+matches something you already recorded, tap **Attach** instead of saving it again.
+

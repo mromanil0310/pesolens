@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Shield, Database, Download, Upload, Trash2, Tag, Sparkles, History, Plus, X,
   FileSpreadsheet, AlertTriangle, Info, HardDriveDownload, Wand2, ArrowLeftRight,
@@ -9,9 +10,9 @@ import {
 } from '../state/store.jsx'
 import { loadSampleData } from '../db/seed.js'
 import { createBackup, readBackup, restoreBackup } from '../lib/backup.js'
+import ModeCard from '../components/ModeCard.jsx'
+import InstallHelp from '../components/InstallHelp.jsx'
 import { undoImportBatch } from '../db/importService.js'
-import { createExport, pendingExportCount } from '../db/transferExport.js'
-import { previewTransfer, importTransfer } from '../db/transferImport.js'
 import { exportTransactionsCSV, exportTransactionsExcel, downloadBlob } from '../lib/exportData.js'
 import { formatDate } from '../lib/format.js'
 import { Card, Button, Field, Modal, Spinner, Badge } from '../components/ui.jsx'
@@ -31,16 +32,6 @@ export default function Settings() {
   const [backupPw, setBackupPw] = useState('')
   const [confirmModal, setConfirmModal] = useState(null) // {title, body, action, danger}
   const [restorePreview, setRestorePreview] = useState(null)
-  const [transferPw, setTransferPw] = useState('')
-  const [pendingTransferCount, setPendingTransferCount] = useState(null)
-  const [transferImportState, setTransferImportState] = useState(null)
-  const transferFileRef = useRef()
-
-  async function refreshPendingTransferCount() {
-    setPendingTransferCount(await pendingExportCount())
-  }
-  useEffect(() => { refreshPendingTransferCount() }, [txns])
-
   if (categories === null || accounts === null || txns === null) return <Spinner />
 
   // ---- Categories ----
@@ -84,26 +75,6 @@ export default function Settings() {
     }
   }
 
-  // ---- Two-device transfer ----
-  async function doTransferExport(full = false) {
-    try {
-      const { blob, recordCount, accountCount } = await createExport(transferPw, { full })
-      const stamp = new Date().toISOString().slice(0, 10)
-      downloadBlob(blob, `pesolens-transfer-${stamp}.peso`)
-      toast.push(`Sent ${recordCount} transaction${recordCount === 1 ? '' : 's'} across ${accountCount} account${accountCount === 1 ? '' : 's'}.`, 'good')
-      await refreshPendingTransferCount()
-    } catch (err) {
-      if (err.code === 'empty') toast.push(err.message, 'warn')
-      else toast.push(err.message || 'Could not build the transfer file.', 'danger')
-    }
-  }
-
-  async function onTransferFile(file) {
-    if (!file) return
-    const text = await file.text()
-    setTransferImportState({ fileText: text, preview: null, error: null })
-  }
-
   // ---- Export ----
   function exportCsv() {
     if (txns.length === 0) return toast.push('No transactions to export.', 'warn')
@@ -119,6 +90,9 @@ export default function Settings() {
   return (
     <>
       <div className="page-head"><h1>Settings</h1><p>Manage your data, categories and privacy — all stored on this device.</p></div>
+
+      <ModeCard mode="desktop" />
+      <InstallHelp />
 
       {/* Sample data */}
       <Card title={<span className="row" style={{ gap: 7 }}><Sparkles size={16} color="var(--teal-600)" /> Sample data</span>} className="mb">
@@ -140,7 +114,7 @@ export default function Settings() {
 
       {/* Backup & restore */}
       <Card title={<span className="row" style={{ gap: 7 }}><HardDriveDownload size={16} /> Backup & restore</span>} className="mb">
-        <div className="banner info mb"><Info size={18} /><span>Browser storage can be cleared if you wipe browsing data or lose this device. <b>Back up regularly</b> and keep the file somewhere safe.</span></div>
+        <div className="banner info mb"><Info size={18} /><span>Browser storage can be cleared if you wipe browsing data or lose this device. <b>Back up regularly</b> and keep the file somewhere safe. Kept receipt pictures are <b>not</b> included in backups.</span></div>
         <div className="inline-fields" style={{ alignItems: 'flex-end' }}>
           <Field label="Backup password (optional, recommended)" hint="Encrypts your backup with AES-256. Without it, the backup is plain readable JSON.">
             <input type="password" value={backupPw} onChange={(e) => setBackupPw(e.target.value)} placeholder="Choose a password" />
@@ -157,31 +131,8 @@ export default function Settings() {
 
       {/* Two-device transfer */}
       <Card title={<span className="row" style={{ gap: 7 }}><ArrowLeftRight size={16} /> Transfer between your devices</span>} className="mb">
-        <p className="small muted" style={{ marginTop: -6 }}>
-          Send transactions from this device to another one you own (e.g. your phone to your laptop) as an
-          encrypted <code>.peso</code> file — no account, no cloud, just a file you move yourself (AirDrop, a
-          cable, a USB drive). Re-sending the same file, or importing it twice, never creates duplicates.
-        </p>
-        <div className="inline-fields" style={{ alignItems: 'flex-end' }}>
-          <Field label="Transfer password" hint="Required — the receiving device needs this to read the file.">
-            <input type="password" value={transferPw} onChange={(e) => setTransferPw(e.target.value)} placeholder="Choose a password" />
-          </Field>
-          <div className="field">
-            <label>&nbsp;</label>
-            <Button variant="primary" disabled={!transferPw || !pendingTransferCount} onClick={() => doTransferExport(false)}>
-              <Download size={16} /> Send {pendingTransferCount ? `(${pendingTransferCount})` : ''}
-            </Button>
-          </div>
-        </div>
-        {pendingTransferCount === 0 && (
-          <p className="small muted">Everything on this device has already been sent. <button className="link-btn" onClick={() => transferPw && doTransferExport(true)} disabled={!transferPw}>Send everything again</button> if the other device never got it.</p>
-        )}
-        <div className="divider" />
-        <div className="row between wrap" style={{ gap: 10 }}>
-          <div><div style={{ fontWeight: 600 }}>Receive a transfer</div><p className="small muted" style={{ margin: '3px 0 0' }}>Adds the sent transactions here — never replaces or clears anything.</p></div>
-          <input ref={transferFileRef} type="file" accept=".peso,application/octet-stream" style={{ display: 'none' }} onChange={(e) => { onTransferFile(e.target.files[0]); e.target.value = '' }} />
-          <Button variant="ghost" onClick={() => transferFileRef.current?.click()}><Upload size={16} /> Choose .peso file</Button>
-        </div>
+        <p className="small muted" style={{ marginTop: -6 }}>Bring in records from your phone with an encrypted <code>.peso</code> file — no account, no cloud.</p>
+        <Link to="/from-phone" className="btn ghost"><Upload size={16} /> Import from phone</Link>
       </Card>
 
       {/* Export */}
@@ -286,17 +237,6 @@ export default function Settings() {
           onClose={() => setRestorePreview(null)}
           onDone={(counts) => { setRestorePreview(null); toast.push(`Restored ${counts.transactions || 0} transactions.`, 'good') }} />
       )}
-      {transferImportState && (
-        <TransferImportModal state={transferImportState}
-          onClose={() => setTransferImportState(null)}
-          onDone={(summary) => {
-            setTransferImportState(null)
-            const parts = [`Added ${summary.insertedTransactions} transaction${summary.insertedTransactions === 1 ? '' : 's'}`]
-            if (summary.insertedAccounts) parts.push(`${summary.insertedAccounts} new account${summary.insertedAccounts === 1 ? '' : 's'}`)
-            if (summary.skippedDuplicate) parts.push(`${summary.skippedDuplicate} already here`)
-            toast.push(parts.join(', ') + '.', 'good')
-          }} />
-      )}
     </>
   )
 }
@@ -350,55 +290,6 @@ function RestoreModal({ preview, onClose, onDone }) {
       <p className="small muted">Backup created: {payload.createdAt ? formatDate(payload.createdAt.slice(0, 10)) : 'unknown'}</p>
       <div className="small">Contains: <b>{c.accounts || 0}</b> accounts, <b>{c.transactions || 0}</b> transactions, <b>{c.budgets || 0}</b> budgets, <b>{c.subscriptions || 0}</b> subscriptions{data.insurancePolicies && <>, <b>{c.insurancePolicies || 0}</b> insurance policies</>}{data.loans && <>, <b>{c.loans || 0}</b> loans</>}.</div>
       {kept.length > 0 && <p className="small muted">This backup has no {kept.join(' or ')}, so the ones on this device will be kept.</p>}
-    </Modal>
-  )
-}
-
-function TransferImportModal({ state, onClose, onDone }) {
-  const toast = useToast()
-  const [password, setPassword] = useState('')
-  const [preview, setPreview] = useState(state.preview)
-  const [busy, setBusy] = useState(false)
-
-  async function unlock() {
-    setBusy(true)
-    try {
-      const p = await previewTransfer(state.fileText, password)
-      setPreview(p)
-    } catch (err) {
-      toast.push(err.message || 'Could not read this file.', 'danger')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function commit() {
-    setBusy(true)
-    try {
-      const summary = await importTransfer(state.fileText, password)
-      onDone(summary)
-    } catch (err) {
-      toast.push(err.message || 'Import failed.', 'danger')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (!preview) {
-    return (
-      <Modal title="Receive a transfer" onClose={onClose}
-        footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={unlock} disabled={busy || !password}>{busy ? 'Reading…' : 'Unlock'}</Button></>}>
-        <Field label="Transfer password"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus onKeyDown={(e) => e.key === 'Enter' && password && unlock()} /></Field>
-      </Modal>
-    )
-  }
-
-  return (
-    <Modal title="Add these transactions?" onClose={onClose}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={commit} disabled={busy}>{busy ? 'Adding…' : 'Add to this device'}</Button></>}>
-      <p className="small muted">Sent {preview.header.createdAt ? formatDate(preview.header.createdAt.slice(0, 10)) : 'recently'}.</p>
-      <div className="small">Contains: <b>{preview.transactionCount}</b> transaction{preview.transactionCount === 1 ? '' : 's'} across <b>{preview.accountCount}</b> account{preview.accountCount === 1 ? '' : 's'}.</div>
-      <p className="small muted mt">This only ADDS new records — anything already on this device (including from a previous transfer) is left exactly as it is.</p>
     </Modal>
   )
 }

@@ -4,7 +4,8 @@ import { db, dedupeHash, createAccount, accountBalance } from '../db/db.js'
 import { deriveType } from '../lib/categorize.js'
 import { transferLegs, MANUAL_TRANSFER_PREFIX, deleteAccountWithTransactions } from '../db/transferService.js'
 import { useLoans, useAccounts, useTransactions, useToast } from '../state/store.jsx'
-import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, totalMonthlyDue, needsAttention } from '../lib/loans.js'
+import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, totalMonthlyDue, needsAttention, installmentFor, lastLoanPayment } from '../lib/loans.js'
+import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { cardStatus, cardNeedsAttention } from '../lib/creditCards.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
@@ -17,6 +18,7 @@ export default function Loans() {
   const toast = useToast()
   const [editing, setEditing] = useState(null)
   const [payingLoan, setPayingLoan] = useState(null)
+  const [adjusting, setAdjusting] = useState(null) // a loan row
   const [editingCard, setEditingCard] = useState(null) // account object or 'new'
   const [payingCard, setPayingCard] = useState(null)
 
@@ -114,17 +116,30 @@ export default function Loans() {
                     <span className="small muted">No due date set.</span>
                   )}
                   {!r.paidOff && (
-                    <Button size="sm" variant="ghost" onClick={() => setPayingLoan(r)}>
-                      <Wallet size={14} /> Record payment
-                    </Button>
+                    <div className="row" style={{ gap: 6 }}>
+                      {r.due && (
+                        <Button size="sm" variant="ghost" onClick={() => setAdjusting(r)}>
+                          <Pencil size={14} /> Adjust
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => setPayingLoan(r)}>
+                        <Wallet size={14} /> Record payment
+                      </Button>
+                    </div>
                   )}
                 </div>
+                {r.due && installmentFor(r, r.due) !== r.monthlyDue && (
+                  <div className="small muted mt-sm">This installment was adjusted to {formatPeso(installmentFor(r, r.due))}.</div>
+                )}
+                {lastLoanPayment(r, txns) && (
+                  <div className="small muted mt-sm">Last payment {formatPeso(Math.abs(lastLoanPayment(r, txns).amount))} on {formatDate(lastLoanPayment(r, txns).date)}.</div>
+                )}
               </Card>
             ))}
           </div>
         )}
       </Card>
-      <p className="small muted mt">Remaining amount is always Loaned Amount minus (Monthly Due × Months Paid) — it updates the moment months paid changes.</p>
+      <p className="small muted mt">Remaining is a simplified estimate: Loaned Amount minus (Monthly Due × Months Paid). It is not an interest or amortization schedule, so your lender's figure may differ.</p>
 
       <Card title="Your credit cards" className="mt">
         {cardRows.length === 0 ? (
@@ -180,6 +195,19 @@ export default function Loans() {
           onClose={() => setPayingLoan(null)}
           onSaved={() => { setPayingLoan(null); toast.push('Payment recorded.', 'good') }} />
       )}
+      {adjusting && (
+        <AdjustInstallmentModal name={adjusting.name} dueDate={adjusting.due}
+          usual={adjusting.monthlyDue} current={installmentFor(adjusting, adjusting.due)}
+          onClose={() => setAdjusting(null)}
+          onSave={async (cents) => {
+            const next = { ...adjusting.adjustments }
+            if (cents === null) delete next[adjusting.due]
+            else next[adjusting.due] = cents
+            await db.loans.update(adjusting.id, { adjustments: next })
+            setAdjusting(null)
+            toast.push('Amount for this installment updated.', 'good')
+          }} />
+      )}
       {editingCard && (
         <CreditCardModal card={editingCard === 'new' ? null : editingCard} txnsByAccount={txnsByAccount}
           onClose={() => setEditingCard(null)}
@@ -204,7 +232,7 @@ export default function Loans() {
  */
 function RecordPaymentModal({ loan, accounts, onClose, onSaved }) {
   const toast = useToast()
-  const [amount, setAmount] = useState(String(toPesos(loan.monthlyDue)))
+  const [amount, setAmount] = useState(String(toPesos(loan.due ? installmentFor(loan, loan.due) : loan.monthlyDue)))
   const [date, setDate] = useState(todayISO())
   const [accountId, setAccountId] = useState(loan.accountId ? String(loan.accountId) : String(accounts[0]?.id || ''))
   const [notes, setNotes] = useState('')
@@ -222,7 +250,7 @@ function RecordPaymentModal({ loan, accounts, onClose, onSaved }) {
         notes: notes.trim(), accountId: Number(accountId), merchant: '', currency: 'PHP', reference: '',
         importSource: 'Manual', importBatchId: null, transferGroupId: null,
         dedupeHash: dedupeHash({ accountId: Number(accountId), date, amount: signed, description }),
-        reviewed: 1, isSample: 0, createdAt: Date.now(),
+        reviewed: 1, isSample: 0, createdAt: Date.now(), loanId: loan.id,
       })
       await db.loans.update(loan.id, { monthsPaid: (loan.monthsPaid || 0) + 1 })
     })

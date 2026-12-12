@@ -4,6 +4,7 @@ import { db, dedupeHash } from '../db/db.js'
 import { deriveType } from '../lib/categorize.js'
 import { useTransactions, useInsurancePolicies, useAccounts, useToast } from '../state/store.jsx'
 import { INSURANCE_TYPES, INSURANCE_FREQUENCIES, policyDueSchedule, nearestDue, monthlyCost, annualCost } from '../lib/insurance.js'
+import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
@@ -19,6 +20,7 @@ export default function Insurance() {
   const toast = useToast()
   const [editing, setEditing] = useState(null)
   const [payingDue, setPayingDue] = useState(null) // { policy, due } or null
+  const [adjusting, setAdjusting] = useState(null) // { policy, due } or null
 
   const rows = useMemo(() => {
     if (!policies || !txns) return []
@@ -75,7 +77,7 @@ export default function Insurance() {
                   </div>
                 )}
                 <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: r.due ? (r.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(r.premiumAmount)}</span>
+                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: r.due ? (r.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(r.due?.amount ?? r.premiumAmount)}</span>
                   <span className="small muted">{freqLabel(r.frequency)}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</span>
                 </div>
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -89,9 +91,14 @@ export default function Insurance() {
                     )
                   ) : <span className="small muted">No due dates yet.</span>}
                   {r.due && r.due.status !== 'paid' && (
-                    <Button size="sm" variant="ghost" onClick={() => setPayingDue({ policy: r, due: r.due })}>
-                      <Wallet size={14} /> Record payment
-                    </Button>
+                    <div className="row" style={{ gap: 6 }}>
+                      <Button size="sm" variant="ghost" onClick={() => setAdjusting({ policy: r, due: r.due })}>
+                        <Pencil size={14} /> Adjust
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setPayingDue({ policy: r, due: r.due })}>
+                        <Wallet size={14} /> Record payment
+                      </Button>
+                    </div>
                   )}
                 </div>
                 {r.due?.transaction && (
@@ -104,12 +111,25 @@ export default function Insurance() {
           </div>
         )}
       </Card>
-      <p className="small muted mt">A due date counts as paid when a Transactions row categorized "Insurance" is near it in date and amount — PesoLens only matches, it never invents a payment.</p>
+      <p className="small muted mt">A due date counts as paid when you use Record payment, or when a transaction categorized "Insurance" is near it in date and amount. PesoLens never invents a payment.</p>
 
       {editing && (
         <PolicyModal policy={editing === 'new' ? null : editing} accounts={accounts}
           onClose={() => setEditing(null)}
           onSaved={(msg) => { setEditing(null); toast.push(msg, 'good') }} />
+      )}
+      {adjusting && (
+        <AdjustInstallmentModal name={adjusting.policy.name} dueDate={adjusting.due.dueDate}
+          usual={adjusting.policy.premiumAmount} current={adjusting.due.amount}
+          onClose={() => setAdjusting(null)}
+          onSave={async (cents) => {
+            const next = { ...adjusting.policy.adjustments }
+            if (cents === null) delete next[adjusting.due.dueDate]
+            else next[adjusting.due.dueDate] = cents
+            await db.insurancePolicies.update(adjusting.policy.id, { adjustments: next })
+            setAdjusting(null)
+            toast.push('Amount for this due updated.', 'good')
+          }} />
       )}
       {payingDue && (
         <RecordPaymentModal policy={payingDue.policy} due={payingDue.due} accounts={accounts}
@@ -129,7 +149,7 @@ export default function Insurance() {
  */
 function RecordPaymentModal({ policy, due, accounts, onClose, onSaved }) {
   const toast = useToast()
-  const [amount, setAmount] = useState(String(toPesos(policy.premiumAmount)))
+  const [amount, setAmount] = useState(String(toPesos(due.amount)))
   const [date, setDate] = useState(todayISO())
   const [accountId, setAccountId] = useState(policy.accountId ? String(policy.accountId) : String(accounts[0]?.id || ''))
   const [notes, setNotes] = useState('')
@@ -146,7 +166,7 @@ function RecordPaymentModal({ policy, due, accounts, onClose, onSaved }) {
       notes: notes.trim(), accountId: Number(accountId), merchant: '', currency: 'PHP', reference: '',
       importSource: 'Manual', importBatchId: null, transferGroupId: null,
       dedupeHash: dedupeHash({ accountId: Number(accountId), date, amount: signed, description }),
-      reviewed: 1, isSample: 0, createdAt: Date.now(),
+      reviewed: 1, isSample: 0, createdAt: Date.now(), insuranceId: policy.id, insuranceDue: due.dueDate,
     })
     onSaved()
   }
@@ -155,7 +175,7 @@ function RecordPaymentModal({ policy, due, accounts, onClose, onSaved }) {
     <Modal title="Record payment" onClose={onClose}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
       <p className="small muted" style={{ marginTop: -4 }}>
-        For {policy.name}'s {formatDate(due.dueDate)} due. Scheduled premium is {formatPeso(policy.premiumAmount)} —
+        For {policy.name}'s {formatDate(due.dueDate)} due. Amount for this due is {formatPeso(due.amount)} —
         adjust the amount if a late fee or other interest applies.
       </p>
       <div className="inline-fields">

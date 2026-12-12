@@ -5,7 +5,7 @@
 // send-money receipt, a Maya payment receipt, a PH retail POS receipt with
 // subtotal/VAT/total/change, and a bank e-receipt.
 import { describe, it, expect } from '../testkit/expect.js'
-import { parseReceiptText, extractAmount, extractDate, extractMerchant, extractReference, recognize } from '../lib/ocrParser.js'
+import { parseReceiptText, extractAmount, extractDate, extractMerchant, extractReference } from '../lib/ocrParser.js'
 
 describe('parseReceiptText — GCash send-money receipt', () => {
   it('extracts amount, date, merchant and reference', () => {
@@ -143,13 +143,5 @@ describe('extractMerchant — edge cases', () => {
 describe('extractReference — edge cases', () => {
   it('returns null when no reference-shaped text is present', () => {
     expect(extractReference(['just some text'])).toBe(null)
-  })
-})
-
-describe('recognize — deliberately not implemented (OCR engine integration deferred)', () => {
-  it('throws, rather than silently returning fabricated text', () => {
-    let threw = false
-    try { recognize({}) } catch { threw = true }
-    expect(threw).toBe(true)
   })
 })

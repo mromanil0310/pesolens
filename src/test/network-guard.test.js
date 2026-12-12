@@ -44,6 +44,8 @@ const FORBIDDEN_HOSTS = [
   'openai.com', 'openai.azure', 'googleapis.com', 'amazonaws.com',
   'sentry.io', 'ingest.sentry', 'mixpanel.com', 'segment.com', 'cdn.segment.com',
   'posthog.com', 'google-analytics.com', 'googletagmanager.com',
+  // Public CDNs that OCR and other libraries load from unless told not to.
+  'jsdelivr.net', 'unpkg.com', 'tessdata.projectnaptha.com',
 ]
 
 function walk(dir) {

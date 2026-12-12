@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0f2b46" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="PesoLens" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="description" content="PesoLens — a privacy-first personal finance organizer for Filipinos. Your data stays on your device." />
     <!--
       Privacy as a browser-enforced control, not just a convention: connect-src 'self'
@@ -12,8 +16,11 @@
       compromised dependency can't phone home even if it tries. See
       src/test/network-guard.test.js and scripts/scan-bundle.mjs for the matching
       source- and bundle-level checks.
+
+      'wasm-unsafe-eval' lets the on-device text recogniser compile its own
+      WebAssembly. It does not allow eval of JavaScript or any network access.
     -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
     <!--
       frame-ancestors is deliberately omitted above: the CSP spec ignores it when
       delivered via <meta> (Chrome logs a console warning every load) and GitHub

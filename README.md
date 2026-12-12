@@ -20,9 +20,10 @@ It runs entirely on your device. **No account. No cloud. No tracking. No subscri
 - 🎯 **Budgets** with friendly alerts as you approach your limits
 - 🔔 **Subscription tracker** that spots recurring payments (without crying wolf)
 - 💾 **Backup & restore** — optional, encrypted with your own password (AES-256)
-- 🔄 **Move data between your own two devices** — Settings → "Transfer between your devices"
-  exports an encrypted `.peso` file you send yourself however you like (AirDrop, a share sheet, a
-  plain download) and open on the other device; nothing passes through any server
+- ⚡ **Mobile mode** — Quick Add an expense in a few taps and see today's total
+- 🧾 **Scan receipts and screenshots** — text is read on your device; you check it before it saves
+- 🔄 **Phone to computer** — Send on the phone makes an encrypted `.peso` file you move yourself
+  (AirDrop, cable, USB); From phone on the computer adds it. Nothing passes through any server
 - 📱 **Works offline** and installs as an app (PWA)
 
 Everything is calculated from your actual transactions. PesoLens never invents numbers.
@@ -72,6 +73,13 @@ npm run preview
 host it free on GitHub Pages, Netlify, Cloudflare Pages, etc. No backend or database server is
 needed — there is no server at all.
 
+### Install it and use it offline
+
+Open the app over HTTPS, then use **Install** (Chrome/Edge), **Share → Add to Home Screen** (iPhone,
+iPad) or **File → Add to Dock** (Safari on Mac). The first visit downloads about 10 MB, including
+the text reader; after that it works with no connection. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for hosting and updates.
+
 ### Run the tests
 
 ```bash
@@ -95,6 +103,7 @@ All free and open-source:
 | CSV | Papa Parse |
 | Excel | SheetJS (Community Edition) |
 | PDF | PDF.js |
+| Text recognition (OCR) | Tesseract.js, with English language data, served by the app itself |
 | Charts | Recharts |
 | Icons | Lucide |
 | Build | Vite (JSX via its built-in esbuild — no Babel) |
@@ -110,7 +119,9 @@ runtime libraries are the open-source ones above; everything else is the browser
 ## Privacy & security — in plain terms
 
 - Your data is stored **only** in this browser, on your device (IndexedDB).
-- Statement files are read **in your browser** and are never uploaded anywhere.
+- Statement files and receipt pictures are read **in your browser** and are never uploaded anywhere.
+- Receipt pictures are discarded after saving unless you choose to keep them. Kept pictures are
+  **not** part of backups.
 - There is no server, no account, and no analytics or ad code.
 - Backups are optional. When you set a password, the backup file is **encrypted with AES-256-GCM**,
   with the key derived from your password via **PBKDF2 (SHA-256, 250,000 iterations)**.

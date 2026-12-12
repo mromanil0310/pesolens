@@ -271,3 +271,45 @@ table.data tr:hover td { background: var(--surface-2); }
 .more-sheet { position: fixed; left: 0; right: 0; bottom: var(--bottom-h); background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow); z-index: 29; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 12px; }
 .more-sheet a { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; color: var(--ink-soft); text-decoration: none; font-size: 12px; border-radius: var(--radius-sm); }
 .more-sheet a.active { background: var(--teal-50); color: var(--teal-600); }
+
+/* ---- Mode setup ---- */
+.mode-setup { max-width: 460px; margin: 0 auto; padding: 40px 20px; text-align: center; }
+.mode-setup h1 { font-size: 22px; margin: 14px 0 6px; }
+.mode-option { display: flex; gap: 14px; align-items: flex-start; width: 100%; text-align: left; margin-bottom: 12px; padding: 16px; font-family: inherit; font-size: 14.5px; color: var(--ink); background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.mode-option svg { flex: none; color: var(--teal-600); }
+.mode-option > span > .small { display: block; margin-top: 4px; }
+.mode-option.active { border-color: var(--teal-500); background: var(--teal-50); }
+
+/* ---- Mobile Mode: same shell at every width, so resizing never changes mode ---- */
+.app.mobile-mode .sidebar { display: none; }
+.app.mobile-mode .main { margin-left: 0; padding-bottom: calc(var(--bottom-h) + env(safe-area-inset-bottom)); }
+.app.mobile-mode .content { max-width: 560px; padding: 16px 16px 28px; }
+.app.mobile-mode .topbar { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 20; background: var(--navy-900); color: #fff; padding: 12px 16px; padding-top: calc(12px + env(safe-area-inset-top)); }
+.app.mobile-mode .topbar img { width: 26px; height: 26px; border-radius: 7px; }
+.app.mobile-mode .bottomnav { display: flex; justify-content: space-around; align-items: stretch; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); border-top: 1px solid var(--line); height: calc(var(--bottom-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+.app.mobile-mode .bottomnav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 500; }
+.app.mobile-mode .bottomnav a.active { color: var(--teal-600); }
+.today-strip { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; margin-bottom: 14px; border-radius: var(--radius); background: var(--teal-50); color: var(--navy-900); text-decoration: none; }
+.today-strip b { font-size: 20px; }
+input.amount-big { font-size: 30px; font-weight: 700; text-align: center; }
+.quick-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.quick-cats .chip { padding: 13px 8px; font-family: inherit; }
+.check-row { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.check-row input { width: auto; margin-top: 3px; }
+.check-row .small { display: block; }
+.entry-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.entry-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.entry-row:last-child { border-bottom: none; }
+.qa-save { position: sticky; bottom: calc(var(--bottom-h) + env(safe-area-inset-bottom) + 8px); z-index: 5; }
+.qa-save .btn { box-shadow: var(--shadow); }
+.app.mobile-mode .toast-stack { bottom: auto; top: calc(60px + env(safe-area-inset-top)); left: 16px; right: 16px; }
+.thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--muted); }
+.entry-row > .thumb { flex: none; }
+.full-image { display: block; max-width: 100%; max-height: 260px; margin: 0 auto 14px; border-radius: var(--radius-sm); }
+label.btn:focus-within { outline: 2px solid var(--teal-400); }
+.pick-list { max-height: 46vh; overflow-y: auto; }
+.entry-row.pick { cursor: pointer; }
+.entry-row.pick > input { width: 18px; height: 18px; flex: none; }
+.entry-row.pick > span:last-child { margin-left: auto; }
+.update-banner { position: fixed; z-index: 200; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); max-width: 460px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.update-banner > span { flex: 1; font-size: 14px; }

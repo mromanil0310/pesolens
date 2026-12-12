@@ -66,6 +66,13 @@ export function applySchema(instance) {
     loans: '++id, isSample',
   })
 
+  // v5 adds receipt and screenshot images waiting to be read or kept as proof —
+  // see src/db/receipts.js. Additive only. `txnUid` points at the transaction a
+  // photo belongs to; the image itself is stored as a Blob, never base64.
+  instance.version(5).stores({
+    receipts: '++id, &uid, status, txnUid, imageHash, createdAt',
+  })
+
   // Every NEW account/transaction gets a uid automatically, from any insertion
   // path (add, bulkAdd, inside a db.transaction(...) block) — so individual
   // call sites (import commit, manual entry, transfer legs, sample-data seed)
@@ -193,7 +200,7 @@ export async function clearSampleData() {
 export async function deleteAllData() {
   await db.transaction(
     'rw',
-    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.loans, db.importBatches, db.meta],
+    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.loans, db.importBatches, db.meta, db.receipts],
     async () => {
       await Promise.all([
         db.accounts.clear(),
@@ -206,6 +213,7 @@ export async function deleteAllData() {
         db.loans.clear(),
         db.importBatches.clear(),
         db.meta.clear(),
+        db.receipts.clear(),
       ])
     }
   )

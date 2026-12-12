@@ -2,7 +2,9 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import App from './App.jsx'
+import { registerServiceWorker } from './lib/swUpdate.js'
 import { ToastProvider } from './state/store.jsx'
+import UpdateBanner from './components/UpdateBanner.jsx'
 import { db, getMeta, setMeta } from './db/db.js'
 import { defaultCategories } from './lib/categories.js'
 import './styles/global.css'
@@ -24,6 +26,7 @@ bootstrap().finally(() => {
       <HashRouter>
         <ToastProvider>
           <App />
+          <UpdateBanner />
         </ToastProvider>
       </HashRouter>
     </React.StrictMode>
@@ -34,6 +37,6 @@ bootstrap().finally(() => {
 // so Vite's hot reload is never served a stale cache).
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
+    registerServiceWorker(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
   })
 }

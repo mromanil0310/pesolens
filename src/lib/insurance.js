@@ -33,6 +33,11 @@ function advance(dateISO, frequency) {
   }
 }
 
+/** What one installment costs: its adjusted amount, if the user set one. */
+export function premiumFor(policy, dueDate) {
+  return policy.adjustments?.[dueDate] ?? policy.premiumAmount
+}
+
 /** Equivalent monthly cost in centavos, for comparing policies of different frequencies. */
 export function monthlyCost(premiumAmount, frequency) {
   switch (frequency) {
@@ -73,27 +78,32 @@ export function dueDatesInRange(policy, fromISO, toISO) {
 }
 
 /**
- * Match each due date to the best candidate payment. A candidate is a money-out,
- * non-transfer transaction categorized "Insurance" — restricted to the policy's
+ * Match each due date to a payment. A payment recorded against this policy's due
+ * (`insuranceId` + `insuranceDue`) always counts, whatever its amount or date.
+ * Otherwise the best candidate is a money-out, non-transfer, unlinked transaction categorized "Insurance" — restricted to the policy's
  * own account when one is set — within `amountTolerance` of the premium and
  * within `dayTolerance` days of the due date. Each transaction is used for at
  * most one due. Returns one entry per due date:
- *   { dueDate, status: 'paid'|'overdue'|'upcoming', transaction }
+ *   { dueDate, amount, status: 'paid'|'overdue'|'upcoming', transaction }
  */
 export function matchDuesToPayments(policy, dues, txns, { dayTolerance = 10, amountTolerance = 0.1, today = todayISO() } = {}) {
   const candidates = (txns || []).filter((t) =>
     t.amount < 0 &&
     t.type !== 'transfer' &&
+    t.insuranceId == null &&
     t.category === 'Insurance' &&
     (!policy.accountId || t.accountId === policy.accountId)
   )
   const used = new Set()
+  const linked = new Map((txns || []).filter((t) => t.insuranceId != null && t.insuranceId === policy.id).map((t) => [t.insuranceDue, t]))
   return dues.map((dueDate) => {
+    const amount = premiumFor(policy, dueDate)
+    if (linked.has(dueDate)) return { dueDate, amount, status: 'paid', transaction: linked.get(dueDate) }
     let best = null
     for (const t of candidates) {
       if (used.has(t.id)) continue
       const amt = Math.abs(t.amount)
-      if (policy.premiumAmount > 0 && Math.abs(amt - policy.premiumAmount) / policy.premiumAmount > amountTolerance) continue
+      if (amount > 0 && Math.abs(amt - amount) / amount > amountTolerance) continue
       const gap = daysBetween(dueDate, t.date)
       if (gap > dayTolerance) continue
       if (!best || gap < best.gap) best = { txn: t, gap }
@@ -101,6 +111,7 @@ export function matchDuesToPayments(policy, dues, txns, { dayTolerance = 10, amo
     if (best) used.add(best.txn.id)
     return {
       dueDate,
+      amount,
       status: best ? 'paid' : (dueDate < today ? 'overdue' : 'upcoming'),
       transaction: best?.txn || null,
     }

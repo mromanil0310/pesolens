@@ -22,6 +22,10 @@ const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 's
 // were included won't have them. It stays restorable (QA-DEF-0005 principle),
 // and restoring it leaves those tables as they are on this device.
 const OPTIONAL_TABLES = new Set(['insurancePolicies', 'loans'])
+/** Deliberately not backed up: photos would make the file too large to open. */
+export const EXCLUDED_TABLES = ['receipts']
+/** `meta` keys that describe THIS device, so a restore never overwrites them. */
+const DEVICE_LOCAL_META = ['deviceMode', 'deviceId', 'keepReceiptImages']
 
 /** Read every table into a plain object. */
 export async function dumpDatabase() {
@@ -123,11 +127,16 @@ export async function readBackup(text, password) {
  */
 export async function restoreBackup(payload) {
   await db.transaction('rw', TABLES.map((t) => db[t]), async () => {
+    const mine = await db.meta.bulkGet(DEVICE_LOCAL_META)
     for (const t of TABLES) {
       const rows = payload.data[t]
       if (rows === undefined) continue
       await db[t].clear()
       if (rows.length) await db[t].bulkAdd(rows)
+    }
+    for (const [i, key] of DEVICE_LOCAL_META.entries()) {
+      if (mine[i]) await db.meta.put(mine[i])
+      else await db.meta.delete(key)
     }
   })
   return payload.counts

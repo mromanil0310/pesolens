@@ -56,6 +56,17 @@ export function monthsRemaining(loan) {
   return Math.ceil(remainingAmount(loan) / loan.monthlyDue)
 }
 
+/** What one installment costs: its adjusted amount, if the user set one. */
+export function installmentFor(loan, dueDate) {
+  return loan.adjustments?.[dueDate] ?? loan.monthlyDue
+}
+
+/** The most recent payment recorded against this loan, or null. */
+export function lastLoanPayment(loan, txns) {
+  return (txns || []).filter((t) => t.loanId === loan.id)
+    .reduce((last, t) => (!last || t.date > last.date ? t : last), null)
+}
+
 /** Total monthly due across all not-yet-paid-off loans, in centavos. */
 export function totalMonthlyDue(loans) {
   return (loans || []).filter((l) => !isPaidOff(l)).reduce((a, l) => a + (l.monthlyDue || 0), 0)

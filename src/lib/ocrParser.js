@@ -3,13 +3,9 @@
 // reference number, and (for retail POS receipts) subtotal/VAT/total/change.
 //
 // Deliberately has NO dependency on an OCR engine, a camera, or an image.
-// Given plain text — however it was produced: a real on-device OCR engine,
-// or typed in for a test fixture — it extracts the same fields the same way.
-// This is what makes the parser fully testable in this environment (no
-// camera, no iPhone) and lets a real `recognize(image)` call be wired in
-// later, or swapped for a different engine, without touching this file.
-// See docs/ARCHITECTURE.md and context/2026-12-08_Phase5-OCR-Parser.md for
-// the go/defer decision on actually wiring up an OCR engine.
+// Given plain text — from the on-device engine (see ocrEngine.js) or typed in
+// for a test fixture — it extracts the same fields the same way, which keeps
+// it fully testable.
 
 import { parseDate } from './format.js'
 import { toCentavos } from './money.js'
@@ -129,9 +125,7 @@ export function extractBreakdown(lines) {
 
 /**
  * Parse OCR-recognized receipt text into structured fields. `text` is plain
- * text (newline-separated), exactly what an OCR engine's `recognize(image)`
- * would return as `.text` — see `recognize()` below for the interface this
- * is meant to sit behind.
+ * text (newline-separated), as returned by `recognize()` in ocrEngine.js.
  */
 export function parseReceiptText(text) {
   const lines = String(text || '')
@@ -147,22 +141,4 @@ export function parseReceiptText(text) {
     reference: extractReference(lines),
     ...breakdown,
   }
-}
-
-/**
- * The swappable recognition interface a real OCR engine would implement:
- * `recognize(image)` takes a File/Blob/ImageData and resolves to
- * `{ text, wordConfidences }` — plain recognized text plus a per-word
- * confidence score (0-1), which the review UI could use to highlight
- * low-confidence fields for the user to double check.
- *
- * Deliberately NOT implemented here. Wiring up a real engine (e.g.
- * Tesseract.js) is a timeboxed spike this environment cannot validate — no
- * physical iPhone to measure real bundle-size, memory, or latency impact in
- * Safari. See context/2026-12-08_Phase5-OCR-Parser.md for the go/defer
- * decision. `parseReceiptText()` above works today against any text source
- * (a pasted receipt, a manually-typed line) without this function existing.
- */
-export function recognize(/* image */) {
-  throw new Error('recognize() is not implemented — OCR engine integration was deferred; see context/2026-12-08_Phase5-OCR-Parser.md')
 }

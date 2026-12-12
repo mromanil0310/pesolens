@@ -80,8 +80,22 @@ export async function deleteTransaction(txn) {
     }
     await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
   }
-  await db.transactions.delete(txn.id)
+  await db.transaction('rw', db.transactions, db.loans, async () => {
+    await db.transactions.delete(txn.id)
+    // "Record payment" counted this month as paid; removing it takes it back.
+    if (txn.loanId) {
+      const loan = await db.loans.get(txn.loanId)
+      if (loan?.monthsPaid > 0) await db.loans.update(loan.id, { monthsPaid: loan.monthsPaid - 1 })
+    }
+  })
   return { deletedTransferPair: false }
+}
+
+/** Delete several transactions as one step: all of them, or none. */
+export async function deleteTransactions(txns) {
+  await db.transaction('rw', db.transactions, db.loans, async () => {
+    for (const t of txns) await deleteTransaction(t)
+  })
 }
 
 /**

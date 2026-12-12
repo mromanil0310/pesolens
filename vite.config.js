@@ -3,34 +3,23 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { ocrAssets } from './scripts/ocr-assets.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-// Inject the build's first-load JS/CSS bundle list into the hand-written service
-// worker so install precaches exactly what the first paint needs — closing the
-// "offline immediately after first load" gap (QA-DEF-0006). We precache only the
-// entry chunk and its STATIC import graph (plus their CSS), not lazy chunks like
-// pdf.js / SheetJS, which stay on stale-while-revalidate to keep install light.
+// Inject the build's JS/CSS list into the hand-written service worker so install
+// precaches everything the app can run — including the lazily loaded PDF, Excel
+// and OCR code, which must work offline without having been used once online.
+// (The large OCR data files are cached separately by public/sw.js.)
 function precacheServiceWorker() {
   let precache = []
   return {
     name: 'precache-sw',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const needed = new Set()
-      const add = (fileName) => {
-        const c = bundle[fileName]
-        if (!c || needed.has(fileName)) return
-        needed.add(fileName)
-        if (c.type === 'chunk') {
-          for (const css of c.viteMetadata?.importedCss || []) needed.add(css)
-          for (const imp of c.imports || []) add(imp) // static imports only
-        }
-      }
-      for (const c of Object.values(bundle)) {
-        if (c.type === 'chunk' && c.isEntry) add(c.fileName)
-      }
-      precache = [...needed].map((f) => './' + f)
+      precache = Object.keys(bundle)
+        .filter((f) => !f.startsWith('ocr/') && /\.(js|mjs|css)$/.test(f))
+        .map((f) => './' + f)
     },
     closeBundle() {
       const swPath = join(here, 'dist', 'sw.js')
@@ -74,7 +63,7 @@ const httpsCerts = existsSync(certFile) && existsSync(keyFile)
 // routing never needs server rewrites.
 export default defineConfig({
   base: './',
-  plugins: [precacheServiceWorker()],
+  plugins: [ocrAssets(), precacheServiceWorker()],
   esbuild: {
     jsx: 'automatic',
   },

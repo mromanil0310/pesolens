@@ -6,9 +6,10 @@ import { deleteAccountWithTransactions } from '../db/transferService.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, useToast, useMeta } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
-import { monthlyCost as subscriptionMonthlyCost } from '../lib/subscriptions.js'
-import { monthlyCost as insuranceMonthlyCost } from '../lib/insurance.js'
-import { isPaidOff as loanIsPaidOff } from '../lib/loans.js'
+import { monthlyCost as subscriptionMonthlyCost, subscriptionDue } from '../lib/subscriptions.js'
+import { policyDueSchedule, nearestDue } from '../lib/insurance.js'
+import { isPaidOff as loanIsPaidOff, remainingAmount, nextDueDate, installmentFor, needsAttention } from '../lib/loans.js'
+import { cardStatus } from '../lib/creditCards.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
 import AccountMergeReview from '../components/AccountMergeReview.jsx'
 
@@ -59,22 +60,40 @@ export default function Accounts() {
   const otherLiabilities = liabilities.filter((a) => a.type !== 'credit')
 
   // Subscriptions, insurance, loans and credit cards shown as recurring
-  // obligations, in the same account-list format as real accounts — their
-  // "amount owed" is each item's current monthly due (or, for a credit card,
-  // its current balance — it has no fixed monthly due; see requirements doc).
-  const subscriptionItems = subscriptions.filter((s) => s.status === 'confirmed').map((s) => ({
-    id: s.id, name: s.name, subtitle: s.isSample ? 'Sample' : 'Subscription', owed: Math.round(subscriptionMonthlyCost(s.amount, s.frequency)),
-  }))
-  const insuranceItems = insurancePolicies.map((p) => ({
-    id: p.id, name: p.name, subtitle: p.provider || 'Insurance', owed: Math.round(insuranceMonthlyCost(p.premiumAmount, p.frequency)),
-  }))
+  // obligations. Each shows what is due for the current period and whether it
+  // has been paid; a loan's remaining balance is listed separately. A credit
+  // card has no fixed monthly due, so it shows its balance.
+  const subscriptionItems = subscriptions.filter((s) => s.status === 'confirmed').map((s) => {
+    const due = subscriptionDue(s, txns)
+    return {
+      id: s.id, name: s.name, subtitle: s.isSample ? 'Sample' : 'Subscription',
+      label: 'Monthly due', owed: Math.round(subscriptionMonthlyCost(s.amount, s.frequency)), paid: due?.status === 'paid',
+    }
+  })
+  const insuranceItems = insurancePolicies.map((p) => {
+    const due = nearestDue(policyDueSchedule(p, txns))
+    return {
+      id: p.id, name: p.name, subtitle: p.provider || 'Insurance',
+      label: p.frequency === 'monthly' ? 'Monthly due' : 'Amount per due', owed: due?.amount ?? p.premiumAmount, paid: due?.status === 'paid',
+    }
+  })
   const loanAndCardItems = [
-    ...loans.map((l) => ({
-      id: `loan-${l.id}`, name: l.name, subtitle: l.lender || (loanIsPaidOff(l) ? 'Paid off' : 'Loan'), owed: loanIsPaidOff(l) ? 0 : (l.monthlyDue || 0),
-    })),
-    ...withBalances.filter((a) => a.type === 'credit').map((a) => ({
-      id: `card-${a.id}`, name: a.name, subtitle: a.institution || 'Credit Card', owed: a.balance,
-    })),
+    ...loans.map((l) => {
+      const done = loanIsPaidOff(l)
+      const dueDate = nextDueDate(l)
+      return {
+        id: `loan-${l.id}`, name: l.name, subtitle: l.lender || (done ? 'Paid off' : 'Loan'),
+        label: 'Monthly due', owed: done ? 0 : installmentFor(l, dueDate) || 0, paid: !needsAttention(l),
+        note: done ? null : `Remaining (estimate) ${formatPeso(remainingAmount(l))}`,
+      }
+    }),
+    ...withBalances.filter((a) => a.type === 'credit').map((a) => {
+      const { status } = cardStatus(a.balance, txnsByAccount.get(a.id) || [], a.dueDay)
+      return {
+        id: `card-${a.id}`, name: a.name, subtitle: a.institution || 'Credit Card',
+        label: 'Amount owed', owed: a.balance, paid: status === 'paid' || status === 'none',
+      }
+    }),
   ]
 
   return (
@@ -170,8 +189,7 @@ function AccountList({ title, list, onEdit, liability }) {
 
 /**
  * Subscriptions, insurance and loans, shown in the same card layout as real
- * accounts — "amount owed" is each item's current monthly due. These aren't
- * real accounts, so a card opens that obligation's own detail page (where it
+ * accounts, with what is due now (green once paid). These aren't real accounts, so a card opens that obligation's own detail page (where it
  * can be edited/managed) instead of an inline edit modal.
  */
 function ObligationList({ title, icon: Icon, list, onOpen }) {
@@ -191,9 +209,10 @@ function ObligationList({ title, icon: Icon, list, onOpen }) {
           </div>
           <div className="divider" />
           <div className="row between">
-            <span className="muted small">Amount owed</span>
-            <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: item.owed > 0 ? 'var(--danger)' : 'var(--navy-900)' }}>{formatPeso(item.owed)}</span>
+            <span className="muted small">{item.label}{item.paid && item.owed > 0 ? ' · paid' : ''}</span>
+            <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: item.owed <= 0 ? 'var(--navy-900)' : item.paid ? 'var(--good)' : 'var(--danger)' }}>{formatPeso(item.owed)}</span>
           </div>
+          {item.note && <div className="small muted mt-sm">{item.note}</div>}
         </Card>
       ))}
     </div>
