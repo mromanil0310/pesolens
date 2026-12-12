@@ -30,6 +30,17 @@ export const CIPHER_LABEL = 'AES-GCM-256'
 export const FILE_EXT = 'peso'
 
 /**
+ * `pesolens-transfer-<YYYYMMDD-HHMMSS>.peso`, in the device's local time. The
+ * timestamp keeps each send's name unique, so a second file never collides with
+ * (and gets renamed after) an earlier one. A split send adds `-<part>of<total>`.
+ */
+export function transferFileName(when = new Date(), { part = 1, of = 1 } = {}) {
+  const two = (n) => String(n).padStart(2, '0')
+  const stamp = `${when.getFullYear()}${two(when.getMonth() + 1)}${two(when.getDate())}-${two(when.getHours())}${two(when.getMinutes())}${two(when.getSeconds())}`
+  return `pesolens-transfer-${stamp}${of > 1 ? `-${part}of${of}` : ''}.${FILE_EXT}`
+}
+
+/**
  * Deterministic JSON: the same logical object always serializes to the same
  * bytes regardless of how its properties were assembled, so the sender's and
  * receiver's AAD computation can never disagree over key order.

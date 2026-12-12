@@ -3,9 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Lock, Share2, Download } from 'lucide-react'
 import { exportCandidates, unreadReceipts, planExport, createExport } from '../../db/transferExport.js'
 import { downloadBlob } from '../../lib/exportData.js'
+import { transferFileName } from '../../lib/transferFormat.js'
 import { useAccounts, useToast } from '../../state/store.jsx'
 import { formatPeso } from '../../lib/money.js'
-import { formatDate, todayISO } from '../../lib/format.js'
+import { formatDate } from '../../lib/format.js'
 import { Card, Button, Field, Spinner } from '../../components/ui.jsx'
 
 const fileSize = (bytes) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
@@ -44,10 +45,10 @@ export default function SendToComputer({ embedded = false }) {
     try {
       const parts = await planExport({ ids: chosen.map((t) => t.id), includeImages, includeUnread, full })
       const made = []
+      const sentAt = new Date()
       for (const [i, part] of parts.entries()) {
         const result = await createExport(password, { full, ids: part.ids, receiptIds: part.receiptIds })
-        const suffix = parts.length > 1 ? `-${i + 1}-of-${parts.length}` : ''
-        made.push({ ...result, name: `pesolens-transfer-${todayISO()}${suffix}.${result.ext}` })
+        made.push({ ...result, name: transferFileName(sentAt, { part: i + 1, of: parts.length }) })
         setFiles([...made])
       }
       setPassword('')

@@ -5,7 +5,7 @@
 // partial data.
 
 import { describe, it, expect } from '../testkit/expect.js'
-import { createTransferPackage, readTransferPackage, MAGIC, FORMAT_VERSION } from '../lib/transferFormat.js'
+import { createTransferPackage, readTransferPackage, transferFileName, MAGIC, FORMAT_VERSION } from '../lib/transferFormat.js'
 
 const SAMPLE_PAYLOAD = {
   accounts: [{ uid: 'acct-1', name: 'GCash', type: 'ewallet' }],
@@ -86,5 +86,21 @@ describe('.peso transfer package — negative / tamper cases', () => {
     pkg.header = { ...pkg.header, formatVersion: 99 }
     const text = JSON.stringify(pkg)
     await expect(readTransferPackage(text, 'pw')).rejects.toMatchObject({ code: 'version' })
+  })
+})
+
+describe('transferFileName', () => {
+  const at = new Date(2026, 11, 12, 11, 5, 9) // local time: 12 Dec 2026, 11:05:09
+
+  it('is pesolens-transfer-<timestamp>.peso, with no characters a file system dislikes', () => {
+    expect(transferFileName(at)).toBe('pesolens-transfer-20261212-110509.peso')
+  })
+
+  it('two sends a second apart never share a name', () => {
+    expect(transferFileName(at)).not.toBe(transferFileName(new Date(at.getTime() + 1000)))
+  })
+
+  it('numbers the files of one split send, keeping the same timestamp', () => {
+    expect(transferFileName(at, { part: 2, of: 3 })).toBe('pesolens-transfer-20261212-110509-2of3.peso')
   })
 })
