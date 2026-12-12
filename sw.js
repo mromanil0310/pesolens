@@ -13,25 +13,46 @@
  * after first load" could miss the bundles). The 'dev' fallbacks keep the raw
  * file valid when served unbuilt.
  */
-self.__BUILD_HASH__ = 'bd5cd8c8eb'          // replaced with a content hash at build
-self.__PRECACHE_ASSETS__ = ["./assets/index-D3dpHl8O.js","./assets/index-BR887I-Y.css"]        // replaced with the built JS/CSS bundle list
+self.__BUILD_HASH__ = '8c8a2e73b7'          // replaced with a content hash at build
+self.__PRECACHE_ASSETS__ = ["./assets/pdf.worker.min-yatZIOMy.mjs","./assets/index-C_74a92D.css","./assets/index-Dt8iIim0.js","./assets/xlsx-D9UGuzH6.js","./assets/pdf-CcZYcL52.js","./assets/pdf.worker.min-DgRcL-GR.js","./assets/index-DcX5LJXM.js"]        // replaced with the built JS/CSS bundle list
 const CACHE_VERSION = 'pesolens-' + (self.__BUILD_HASH__ || 'v1')
 const APP_SHELL = './'
 const SHELL_ASSETS = [APP_SHELL, './index.html', './manifest.webmanifest', './icons/favicon.svg', './icons/icon-192.png']
+// Text-recognition files are large and rarely change: their own cache, kept
+// across releases. Bump the number when the Tesseract version changes.
+const OCR_CACHE = 'pesolens-ocr-6'
+const OCR_ASSETS = ['./ocr/worker.min.js', './ocr/tesseract-core-simd-lstm.wasm.js', './ocr/eng.traineddata.gz']
+
+// Everything cached here is the app's own static file, identical for every
+// request, so a server's `Vary` header must not turn an offline hit into a miss
+// (module scripts send `Origin`; the precache request does not).
+const ANY_VARY = { ignoreVary: true }
 
 self.addEventListener('install', (event) => {
-  // Precache the app shell AND the build's first-load bundles, so the very first
-  // offline reload works without waiting for a second online, controlled visit.
+  // Precache the app and its code so the very first offline reload works.
   const toCache = [...SHELL_ASSETS, ...(self.__PRECACHE_ASSETS__ || [])]
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(toCache)).catch(() => {})
+    Promise.all([
+      // If this fails the new version does not install, and the old one stays.
+      caches.open(CACHE_VERSION).then((cache) => cache.addAll(toCache)),
+      caches.open(OCR_CACHE).then(async (cache) => {
+        for (const url of OCR_ASSETS) {
+          if (!(await cache.match(url, ANY_VARY))) await cache.add(url)
+        }
+      }).catch(() => {}),
+    ])
   )
-  self.skipWaiting()
+  // No skipWaiting here: a new release waits until the user chooses to reload,
+  // so an open page never loses the files it still needs.
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION && k !== OCR_CACHE).map((k) => caches.delete(k))))
   )
   self.clients.claim()
 })
@@ -50,14 +71,28 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_VERSION).then((c) => c.put(APP_SHELL, res.clone())).catch(() => {})
           return res
         })
-        .catch(() => caches.match(request).then((r) => r || caches.match(APP_SHELL) || caches.match('./index.html')))
+        .catch(async () => (await caches.match(request, ANY_VARY)) || (await caches.match(APP_SHELL, ANY_VARY)) || caches.match('./index.html', ANY_VARY))
+    )
+    return
+  }
+
+  // Text-recognition files → cache first (never re-downloaded in the background).
+  if (url.pathname.includes('/ocr/')) {
+    event.respondWith(
+      caches.open(OCR_CACHE).then(async (cache) => {
+        const cached = await cache.match(request, ANY_VARY)
+        if (cached) return cached
+        const res = await fetch(request)  // network-guard-allow: the app's own OCR files
+        if (res.status === 200) cache.put(request, res.clone()).catch(() => {})
+        return res
+      })
     )
     return
   }
 
   // Static assets → stale-while-revalidate.
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.match(request, ANY_VARY).then((cached) => {
       const network = fetch(request)  // network-guard-allow: same-origin cache-then-network for the app's own assets
         .then((res) => {
           if (res && res.status === 200) {
