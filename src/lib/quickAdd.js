@@ -3,6 +3,7 @@
 
 import { toCentavos } from './money.js'
 import { TRANSFER_CATEGORY, UNCATEGORIZED } from './categories.js'
+import { suggestCategory } from './categorize.js'
 
 /** Shortcut buttons → existing categories, so phone and computer agree. */
 export const QUICK_CATEGORIES = [
@@ -16,6 +17,49 @@ export const QUICK_CATEGORIES = [
 ]
 
 export const QUICK_SOURCE = 'Quick Add'
+
+const isQuickExpense = (t) => t.importSource === QUICK_SOURCE && t.type === 'expense' && t.amount < 0 && !t.isDailyTotal && !t.transferGroupId
+
+/**
+ * Amounts (centavos) you keep spending in one category — up to three that were
+ * entered at least twice, most common first, ties by most recent. Built only from
+ * the user's own Quick Add entries on this device; nothing is assumed.
+ */
+export function frequentAmounts(txns, category, { max = 3, minUses = 2 } = {}) {
+  if (!category) return []
+  const seen = new Map()
+  for (const t of txns || []) {
+    if (!isQuickExpense(t) || t.category !== category) continue
+    const cents = Math.abs(t.amount)
+    const entry = seen.get(cents) || { cents, uses: 0, last: '' }
+    entry.uses++
+    if ((t.date || '') > entry.last) entry.last = t.date || ''
+    seen.set(cents, entry)
+  }
+  return [...seen.values()]
+    .filter((e) => e.uses >= minUses)
+    .sort((a, b) => b.uses - a.uses || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0) || b.cents - a.cents)
+    .slice(0, max)
+    .map((e) => e.cents)
+}
+
+/** Whether "add to that day's total" was on the last time this category was saved. */
+export function dayTotalChoice(prefs, shortcutId) {
+  return Boolean(shortcutId && prefs?.dayTotal?.[shortcutId])
+}
+
+/**
+ * Which category chip fits what was typed ("Jollibee" → Meals)? Uses the same
+ * rules as statement import, the user's own corrections first. Returns the chip
+ * id, or '' when nothing is recognised or the category has no chip.
+ */
+export function suggestShortcut(text, userRules = []) {
+  const typed = String(text || '').trim()
+  if (!typed) return ''
+  const { category, source } = suggestCategory({ description: typed, amount: -1 }, userRules)
+  if (source === 'none') return ''
+  return QUICK_CATEGORIES.find((c) => c.category === category)?.id || ''
+}
 
 /**
  * @returns {{error:string}|{record:object}} a record ready to insert, without

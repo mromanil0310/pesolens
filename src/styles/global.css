@@ -417,3 +417,12 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 .recharts-tooltip-label, .recharts-tooltip-item { color: var(--ink) !important; }
 .recharts-legend-item-text { color: var(--ink-soft) !important; }
 .recharts-cartesian-axis-tick-value { fill: var(--muted); }
+
+/* ---- Backup reminder ---- */
+.banner.nudge > svg { flex: none; margin-top: 2px; }
+.banner.nudge .btn.ghost { background: transparent; }
+
+/* ---- Bulk edit on Transactions ---- */
+input[type="checkbox"].sel-box { width: 18px; height: 18px; padding: 0; flex: none; }
+table.data tr.selected td { background: var(--teal-50); }
+.bulkbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 16px; }

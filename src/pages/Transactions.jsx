@@ -10,6 +10,8 @@ import { useAccounts, useTransactions, useCategories, useRules, useToast, useMet
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { deriveType } from '../lib/categorize.js'
+import { ruleKeyFor, planBulkCategory } from '../lib/bulkCategory.js'
+import { applyBulkCategory } from '../db/bulkCategory.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, CatDot } from '../components/ui.jsx'
 
 const PAGE = 40
@@ -31,6 +33,10 @@ export default function Transactions() {
   const [showFilters, setShowFilters] = useState(false)
   const [reconciling, setReconciling] = useState(false)
   const [reviewingDuplicates, setReviewingDuplicates] = useState(false)
+  const [needsOnly, setNeedsOnly] = useState(false)
+  const [selected, setSelected] = useState(() => new Set())
+  const [bulkCategory, setBulkCategory] = useState('')
+  const [bulkRemember, setBulkRemember] = useState(true)
 
   const accountName = useMemo(() => new Map((accounts || []).map((a) => [a.id, a.name])), [accounts])
   const transferCount = useMemo(() => findTransferCandidates(txns || [], { dayTolerance: 2 }).length, [txns])
@@ -47,6 +53,7 @@ export default function Transactions() {
       if (account !== 'all' && t.accountId !== Number(account)) return false
       if (category !== 'all' && t.category !== category) return false
       if (type !== 'all' && t.type !== type) return false
+      if (needsOnly && !(!t.reviewed && t.category === 'Uncategorized')) return false
       if (from && t.date < from) return false
       if (to && t.date > to) return false
       if (needle) {
@@ -55,7 +62,8 @@ export default function Transactions() {
       }
       return true
     })
-  }, [txns, q, account, category, type, from, to])
+  }, [txns, q, account, category, type, from, to, needsOnly])
+  const needsReviewCount = useMemo(() => (txns || []).filter((t) => !t.reviewed && t.category === 'Uncategorized').length, [txns])
 
   if (accounts === null || txns === null) return <Spinner />
 
@@ -64,7 +72,19 @@ export default function Transactions() {
   const activeFilters = [account !== 'all', category !== 'all', type !== 'all', from, to].filter(Boolean).length
   const visible = filtered.slice(0, limit)
 
-  function clearFilters() { setAccount('all'); setCategory('all'); setType('all'); setFrom(''); setTo('') }
+  function clearFilters() { setAccount('all'); setCategory('all'); setType('all'); setFrom(''); setTo(''); setNeedsOnly(false) }
+
+  // Bulk edit: only rows that are both ticked and still shown count.
+  const selectedRows = filtered.filter((t) => selected.has(t.id))
+  const allVisibleTicked = visible.length > 0 && visible.every((t) => selected.has(t.id))
+  function toggleRow(id) { setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n }) }
+  function toggleVisible() { setSelected((s) => { const n = new Set(s); visible.forEach((t) => (allVisibleTicked ? n.delete(t.id) : n.add(t.id))); return n }) }
+  async function applyBulk() {
+    const plan = planBulkCategory(selectedRows, bulkCategory, { remember: bulkRemember })
+    await applyBulkCategory(plan)
+    setSelected(new Set()); setBulkCategory('')
+    toast.push(`Set ${plan.updates.length} transaction${plan.updates.length === 1 ? '' : 's'} to ${bulkCategory}.${plan.skippedTransfers ? ` ${plan.skippedTransfers} transfer${plan.skippedTransfers === 1 ? ' was' : 's were'} left alone.` : ''}${plan.rules.length && bulkRemember ? ' Remembered for next time.' : ''}`, 'good')
+  }
 
   return (
     <>
@@ -98,6 +118,11 @@ export default function Transactions() {
                 <Search size={16} style={{ position: 'absolute', left: 11, top: 12, color: 'var(--muted)' }} />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description, category, notes…" style={{ paddingLeft: 34 }} />
               </div>
+              {needsReviewCount > 0 && (
+                <button type="button" className={`chip ${needsOnly ? 'active' : ''}`} onClick={() => { setNeedsOnly((v) => !v); setLimit(PAGE) }}>
+                  Needs a category ({needsReviewCount})
+                </button>
+              )}
               <Button variant={showFilters || activeFilters ? 'navy' : 'ghost'} onClick={() => setShowFilters((s) => !s)}>
                 <Filter size={16} /> Filters{activeFilters ? ` (${activeFilters})` : ''}
               </Button>
@@ -137,6 +162,26 @@ export default function Transactions() {
             <span>Money In <b style={{ color: 'var(--good)' }}>{formatPeso(totalIn)}</b> · Money Out <b>{formatPeso(totalOut)}</b></span>
           </div>
 
+          {selectedRows.length > 0 && (
+            <div className="card bulkbar mb" role="region" aria-label="Edit selected transactions">
+              <b>{selectedRows.length} selected</b>
+              {filtered.length > selectedRows.length && (
+                <button type="button" className="link-btn small" onClick={() => setSelected(new Set(filtered.map((t) => t.id)))}>Select all {filtered.length}</button>
+              )}
+              <select value={bulkCategory} onChange={(e) => setBulkCategory(e.target.value)} aria-label="Category for selected" style={{ width: 'auto', minWidth: 190 }}>
+                <option value="">Set category…</option>
+                {(categories || []).filter((c) => c.kind !== 'transfer').map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+              </select>
+              <label className="check-row small" style={{ alignItems: 'center' }}>
+                <input type="checkbox" className="sel-box" checked={bulkRemember} onChange={(e) => setBulkRemember(e.target.checked)} aria-label="Remember for similar descriptions" />
+                Remember for similar descriptions
+              </label>
+              <span className="spacer" />
+              <Button variant="primary" size="sm" onClick={applyBulk} disabled={!bulkCategory}>Apply</Button>
+              <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
+            </div>
+          )}
+
           <Card style={{ padding: 0 }}>
             {filtered.length === 0 ? (
               <EmptyState icon={<Search size={24} />} title="No matching transactions">Try clearing your search or filters.</EmptyState>
@@ -145,12 +190,13 @@ export default function Transactions() {
                 <table className="data">
                   <thead>
                     <tr>
-                      <th>Date</th><th>Description</th><th>Category</th><th>Account</th><th style={{ textAlign: 'right' }}>Amount</th><th></th>
+                      <th style={{ width: 34 }}><input type="checkbox" className="sel-box" checked={allVisibleTicked} onChange={toggleVisible} aria-label="Select all shown" /></th><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th style={{ textAlign: 'right' }}>Amount</th><th></th>
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map((t) => (
-                      <tr key={t.id}>
+                      <tr key={t.id} className={selected.has(t.id) ? 'selected' : ''}>
+                        <td><input type="checkbox" className="sel-box" checked={selected.has(t.id)} onChange={() => toggleRow(t.id)} aria-label={`Select ${t.description}`} /></td>
                         <td className="nowrap muted small">{formatDate(t.date)}</td>
                         <td>
                           <div style={{ fontWeight: 550 }}>{t.description}</div>
@@ -303,8 +349,8 @@ function TxnModal({ txn, accounts, categories, txns, onClose, onSaved }) {
     }
     // Optionally remember a rule for this merchant → category.
     if (makeRule && desc.trim()) {
-      const key = desc.trim().toLowerCase().split(/\s{2,}|-/)[0].trim().slice(0, 30)
-      if (key.length >= 3) {
+      const key = ruleKeyFor(desc)
+      if (key) {
         const existing = (rules || []).find((r) => r.match === key)
         if (existing) await db.rules.update(existing.id, { category: finalCategory })
         else await db.rules.add({ match: key, category: finalCategory, createdAt: Date.now() })

@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { deflateRawSync } from 'node:zlib'
 import { describe, it, expect, afterEach } from '../testkit/expect.js'
 import { db, deleteAllData, setMeta } from '../db/db.js'
-import { addImages, processQueue, retryReceipt, saveReceipt, attachReceipt, queueCounts, KEEP_IMAGES_KEY } from '../db/receipts.js'
+import { addImages, processQueue, retryReceipt, saveReceipt, attachReceipt, queueCounts, KEEP_IMAGES_KEY, isReading, subscribeReading } from '../db/receipts.js'
 import { draftFromText, possibleDuplicates, extractTime } from '../lib/receiptReview.js'
 import { readImagesFromZip, ZIP_LIMITS } from '../lib/zip.js'
 
@@ -172,5 +172,33 @@ describe('ZIP of receipt photos', () => {
     let message = ''
     await readImagesFromZip(new Blob(['not a zip at all, just text'])).catch((e) => { message = e.message })
     expect(message).toBe('This is not a ZIP file.')
+  })
+})
+
+describe('reading state — visible from any page while pictures are being read', () => {
+  it('is on while the queue runs, off afterwards, and tells listeners both times', async () => {
+    await addImages([picture('a'), picture('b')])
+    const seen = []
+    const stop = subscribeReading(() => seen.push(isReading()))
+    let duringRead = null
+    await processQueue(async () => { duringRead = isReading(); return read() })
+    stop()
+    expect(duringRead).toBe(true)
+    expect(isReading()).toBe(false)
+    expect(seen).toEqual([true, false])
+  })
+
+  it('goes back off even when reading fails', async () => {
+    await addImages([picture('x')])
+    await processQueue(async () => { throw new Error('nope') })
+    expect(isReading()).toBe(false)
+  })
+
+  it('stops notifying after unsubscribe', async () => {
+    await addImages([picture('y')])
+    let calls = 0
+    subscribeReading(() => { calls++ })()
+    await processQueue(read)
+    expect(calls).toBe(0)
   })
 })

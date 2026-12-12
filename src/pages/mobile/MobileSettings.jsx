@@ -1,3 +1,4 @@
+import { usePersisted, NOT_PERSISTED_NOTE } from '../../components/BackupNudge.jsx'
 import ThemePicker from '../../components/ThemePicker.jsx'
 import { useState } from 'react'
 import { Download } from 'lucide-react'
@@ -12,6 +13,7 @@ import InstallHelp from '../../components/InstallHelp.jsx'
 
 export default function MobileSettings() {
   const keepImages = useMeta('keepReceiptImages', false)
+  const persisted = usePersisted()
   const toast = useToast()
   const [password, setPassword] = useState('')
 
@@ -38,7 +40,7 @@ export default function MobileSettings() {
       </Card>
 
       <Card title="Backup" className="mb">
-        <p className="small muted" style={{ marginTop: -6 }}>Your records exist only on this phone until you send or back them up.</p>
+        <p className="small muted" style={{ marginTop: -6 }}>Your records exist only on this phone until you send or back them up.{persisted === false && <> {NOT_PERSISTED_NOTE}</>}</p>
         <Field label="Password (recommended)" hint="Encrypts the file. It can’t be recovered if you forget it.">
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>

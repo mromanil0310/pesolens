@@ -34,6 +34,18 @@ export async function addImages(files) {
 }
 
 let running = false
+const listeners = new Set()
+
+/** True while pictures are being read — on any page, since the reading outlives the screen that began it. */
+export function isReading() { return running }
+export function subscribeReading(fn) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+function setRunning(value) {
+  running = value
+  listeners.forEach((fn) => fn())
+}
 
 /**
  * Read every queued picture, one at a time. `recognize(blob)` resolves to
@@ -41,7 +53,7 @@ let running = false
  */
 export async function processQueue(recognize) {
   if (running) return { processed: 0, busy: true }
-  running = true
+  setRunning(true)
   let processed = 0
   try {
     // Anything left "processing" by a closed tab goes back in line.
@@ -60,7 +72,7 @@ export async function processQueue(recognize) {
       processed++
     }
   } finally {
-    running = false
+    setRunning(false)
   }
   return { processed }
 }

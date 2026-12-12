@@ -25,7 +25,7 @@ const OPTIONAL_TABLES = new Set(['insurancePolicies', 'loans'])
 /** Deliberately not backed up: photos would make the file too large to open. */
 export const EXCLUDED_TABLES = ['receipts']
 /** `meta` keys that describe THIS device, so a restore never overwrites them. */
-const DEVICE_LOCAL_META = ['deviceMode', 'deviceId', 'keepReceiptImages']
+const DEVICE_LOCAL_META = ['deviceMode', 'deviceId', 'keepReceiptImages', 'backupNudgeSnoozedUntil']
 
 /** Read every table into a plain object. */
 export async function dumpDatabase() {
@@ -48,20 +48,33 @@ export async function dumpDatabase() {
 /** Create a backup Blob. If `password` is given, the payload is encrypted. */
 export async function createBackup(password) {
   const payload = await dumpDatabase()
+  let result
   if (!password) {
-    return {
+    result = {
       blob: new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
       encrypted: false,
       ext: 'json',
     }
+  } else {
+    const enc = await encrypt(JSON.stringify(payload), password)
+    const wrapper = { magic: MAGIC, encrypted: true, app: 'PesoLens', formatVersion: FORMAT_VERSION, ...enc }
+    result = {
+      blob: new Blob([JSON.stringify(wrapper)], { type: 'application/octet-stream' }),
+      encrypted: true,
+      ext: 'pesobak',
+    }
   }
-  const enc = await encrypt(JSON.stringify(payload), password)
-  const wrapper = { magic: MAGIC, encrypted: true, app: 'PesoLens', formatVersion: FORMAT_VERSION, ...enc }
-  return {
-    blob: new Blob([JSON.stringify(wrapper)], { type: 'application/octet-stream' }),
-    encrypted: true,
-    ext: 'pesobak',
-  }
+  await markBackedUp()
+  return result
+}
+
+/**
+ * Note that the data is now in a backup file: when, and how many real records
+ * it held. The backup reminder reads these two values (lib/backupNudge.js).
+ */
+export async function markBackedUp() {
+  const count = await db.transactions.filter((t) => !t.isSample).count()
+  await db.meta.bulkPut([{ key: 'lastBackupAt', value: Date.now() }, { key: 'lastBackupTxnCount', value: count }])
 }
 
 /** Read and validate a backup file's text. Returns the inner payload. */
@@ -139,5 +152,6 @@ export async function restoreBackup(payload) {
       else await db.meta.delete(key)
     }
   })
+  await markBackedUp() // what is on the device now is exactly what the backup held
   return payload.counts
 }

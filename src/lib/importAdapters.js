@@ -77,6 +77,18 @@ export function autoMap(headers) {
 }
 
 /**
+ * True when the column guess is clearly right, so the mapping screen can be skipped:
+ * every needed column was recognised AND at least 80% of the first rows read cleanly.
+ * Anything doubtful still shows the mapping step. (PDFs never get a mapping step.)
+ */
+export function canSkipMapping(parsed, mapping, institution) {
+  if (!mapping?.confident) return false
+  const sample = (parsed?.rows || []).slice(0, 20).map((r) => normalizeRow(r, mapping, institution))
+  if (sample.length === 0) return false
+  return sample.filter((r) => r.valid).length / sample.length >= 0.8
+}
+
+/**
  * Normalize one raw row into a transaction draft using the mapping.
  * @returns {{date, postingDate, description, merchant, amount, reference, valid, error}}
  */

@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, afterEach } from '../testkit/expect.js'
 import { db, deleteAllData } from '../db/db.js'
 import { saveQuickEntry, saveQuickTransfer, ensureCashWallet } from '../db/quickAdd.js'
-import { buildQuickEntry, summarizeDay, QUICK_CATEGORIES } from '../lib/quickAdd.js'
+import { buildQuickEntry, summarizeDay, QUICK_CATEGORIES, suggestShortcut, frequentAmounts, dayTotalChoice } from '../lib/quickAdd.js'
 import { EXPENSE_CATEGORIES } from '../lib/categories.js'
 
 const date = '2026-12-12'
@@ -84,5 +84,82 @@ describe('daily summary', () => {
     expect(summary.total).toBe(17600)
     expect(summary.count).toBe(3)
     expect(summary.categories[0]).toEqual({ name: 'Food and Dining', amount: 15000 })
+  })
+})
+
+describe('suggestShortcut — pick the category chip from what was typed', () => {
+  it('recognises well-known Philippine merchants', () => {
+    expect(suggestShortcut('Jollibee', [])).toBe('meals')
+    expect(suggestShortcut('Grab', [])).toBe('fare')
+    expect(suggestShortcut('SM Supermarket', [])).toBe('groceries')
+  })
+
+  it('prefers what the user taught it (their own rules) over the built-in list', () => {
+    expect(suggestShortcut('Jollibee', [{ match: 'jollibee', category: 'Shopping' }])).toBe('shopping')
+  })
+
+  it('says nothing when it does not recognise the text', () => {
+    expect(suggestShortcut('Aling Nena', [])).toBe('')
+    expect(suggestShortcut('   ', [])).toBe('')
+  })
+
+  it('says nothing when the category has no chip (rather than forcing a wrong one)', () => {
+    // Petron is Fuel, which has no quick chip.
+    expect(suggestShortcut('Petron', [])).toBe('')
+  })
+
+  it('picks the Meals chip for food, not Snacks (both are Food and Dining)', () => {
+    expect(suggestShortcut('Mcdo', [])).toBe('meals')
+  })
+})
+
+describe('frequentAmounts — the small amounts you keep spending, from your own entries', () => {
+  const e = (amount, date, extra = {}) => ({ amount: -amount, type: 'expense', category: 'Transportation', importSource: 'Quick Add', date, ...extra })
+
+  it('lists amounts used at least twice, most common first', () => {
+    const txns = [e(1300, '2026-12-01'), e(1300, '2026-12-02'), e(1300, '2026-12-03'), e(2000, '2026-12-01'), e(2000, '2026-12-02'), e(500, '2026-12-01')]
+    expect(frequentAmounts(txns, 'Transportation')).toEqual([1300, 2000])
+  })
+
+  it('never invents amounts: nothing repeated means no chips', () => {
+    expect(frequentAmounts([e(1300, '2026-12-01'), e(2000, '2026-12-02')], 'Transportation')).toEqual([])
+  })
+
+  it('only looks at the chosen category, expenses, and ignores day totals and transfers', () => {
+    const txns = [
+      e(1300, '2026-12-01'), e(1300, '2026-12-02'),
+      e(9900, '2026-12-01', { category: 'Shopping' }), e(9900, '2026-12-02', { category: 'Shopping' }),
+      e(4000, '2026-12-01', { isDailyTotal: 1 }), e(4000, '2026-12-02', { isDailyTotal: 1 }),
+      e(7000, '2026-12-01', { type: 'transfer' }), e(7000, '2026-12-02', { type: 'transfer' }),
+      { ...e(8000, '2026-12-01'), amount: 8000, type: 'income' }, { ...e(8000, '2026-12-02'), amount: 8000, type: 'income' },
+    ]
+    expect(frequentAmounts(txns, 'Transportation')).toEqual([1300])
+  })
+
+  it('returns at most three, breaking ties by the most recent use', () => {
+    const txns = [100, 200, 300, 400].flatMap((a, i) => [e(a, `2026-12-0${i + 1}`), e(a, `2026-12-0${i + 1}`)])
+    expect(frequentAmounts(txns, 'Transportation')).toEqual([400, 300, 200])
+  })
+
+  it('gives nothing without a category', () => {
+    expect(frequentAmounts([e(1300, '2026-12-01'), e(1300, '2026-12-02')], '')).toEqual([])
+  })
+})
+
+describe('Quick Add — remembers "add to day total" for each category', () => {
+  it('dayTotalChoice reads the saved choice, defaulting to off', () => {
+    expect(dayTotalChoice({ dayTotal: { fare: true, meals: false } }, 'fare')).toBe(true)
+    expect(dayTotalChoice({ dayTotal: { fare: true } }, 'meals')).toBe(false)
+    expect(dayTotalChoice(null, 'fare')).toBe(false)
+    expect(dayTotalChoice({}, '')).toBe(false)
+  })
+
+  it('saving an expense remembers the choice for that category only', async () => {
+    const { PREFS_KEY } = await import('../db/quickAdd.js')
+    await saveQuickEntry({ ...fare(), shortcut: 'fare', addToDayTotal: true })
+    await saveQuickEntry({ ...fare({ category: 'Food and Dining', label: 'Meals' }), shortcut: 'meals', addToDayTotal: false })
+    const prefs = (await db.meta.get(PREFS_KEY)).value
+    expect(prefs.dayTotal).toEqual({ fare: true, meals: false })
+    expect(prefs.shortcut).toBe('meals')
   })
 })

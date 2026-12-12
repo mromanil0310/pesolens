@@ -1,9 +1,11 @@
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useEffect } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Upload, FileSpreadsheet, FileText, FileType2, Check, AlertTriangle, ArrowRight, ArrowLeft, Copy, RotateCcw, Lock } from 'lucide-react'
-import { db, createAccount } from '../db/db.js'
+import { db, createAccount, getMeta, setMeta } from '../db/db.js'
 import { useAccounts, useToast } from '../state/store.jsx'
 import { parseFile } from '../lib/parsers.js'
-import { INSTITUTIONS, autoMap, normalizeRow, parsePdfLine } from '../lib/importAdapters.js'
+import { INSTITUTIONS, autoMap, normalizeRow, parsePdfLine, canSkipMapping } from '../lib/importAdapters.js'
+import { IMPORT_SOURCE_KEY, rememberSource, initialSource, accountFor } from '../lib/importSource.js'
 import { prepareImport, commitImport } from '../db/importService.js'
 import { formatPeso } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
@@ -39,10 +41,21 @@ export default function Import({ embedded = false }) {
   const [pdfPassword, setPdfPassword] = useState('')
   const [summary, setSummary] = useState(null)
 
+  // The bank and account used last time, so a monthly re-import starts at "choose file".
+  const savedSource = useLiveQuery(() => getMeta(IMPORT_SOURCE_KEY, null), [], undefined)
+  const sourceApplied = useRef(false)
+  useEffect(() => {
+    if (sourceApplied.current || savedSource === undefined || !accounts) return
+    sourceApplied.current = true
+    const start = initialSource(savedSource, accounts.filter((a) => !a.isSample))
+    setInstitution(start.institution); setAccountId(start.accountId)
+  }, [savedSource, accounts])
+
   if (accounts === null) return <Spinner />
 
   function reset() {
-    setStep('source'); setInstitution(''); setAccountId(''); setNewAccountName('')
+    // Keep the bank and account: "import another" is usually the same one.
+    setStep('source'); setNewAccountName('')
     setFile(null); setParsed(null); setMapping(null); setPrepared([]); setSelected(new Set())
     setError(null); setPdfPassword(''); setSummary(null)
   }
@@ -56,8 +69,11 @@ export default function Import({ embedded = false }) {
       if (result.isPDF) {
         buildPdfReview(result)
       } else {
-        setMapping(autoMap(result.headers))
-        setStep('mapping')
+        const guess = autoMap(result.headers)
+        setMapping(guess)
+        // A recognised format with clean rows goes straight to review; "Adjust columns" is there if it's wrong.
+        if (canSkipMapping(result, guess, institution)) await goToReview(result, guess)
+        else setStep('mapping')
       }
     } catch (err) {
       if (err.code === 'password') setError('This PDF is locked. Enter its password below and choose the file again, or export an unlocked CSV/Excel instead.')
@@ -77,13 +93,13 @@ export default function Import({ embedded = false }) {
     finishPrepare(drafts, result)
   }
 
-  async function goToReview() {
+  async function goToReview(parsedArg = parsed, mappingArg = mapping) {
     setBusy(true)
     try {
-      const drafts = parsed.rows
-        .map((r) => normalizeRow(r, mapping, institution))
+      const drafts = parsedArg.rows
+        .map((r) => normalizeRow(r, mappingArg, institution))
         .filter((d) => d.date || d.amount !== 0) // drop completely blank rows
-      finishPrepare(drafts, parsed)
+      await finishPrepare(drafts, parsedArg)
     } finally {
       setBusy(false)
     }
@@ -121,6 +137,7 @@ export default function Import({ embedded = false }) {
         fileName: file?.name || '',
         mapping: parsed?.isPDF ? { pdf: true } : mapping,
       })
+      await setMeta(IMPORT_SOURCE_KEY, rememberSource(savedSource, institution, acctId))
       const needsReview = toImport.filter((r) => r.needsReview).length
       setSummary({ inserted, skipped: prepared.length - toImport.length, needsReview })
       setStep('done')
@@ -157,7 +174,7 @@ export default function Import({ embedded = false }) {
       {step === 'source' && (
         <Card className="pad-lg">
           <Field label="1. Which account is this statement from?">
-            <select value={institution} onChange={(e) => { setInstitution(e.target.value); setError(null) }}>
+            <select value={institution} onChange={(e) => { setInstitution(e.target.value); setAccountId(accountFor(savedSource, e.target.value, accounts.filter((a) => !a.isSample))); setError(null) }}>
               <option value="">Select institution…</option>
               {INSTITUTIONS.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
             </select>
@@ -211,7 +228,7 @@ export default function Import({ embedded = false }) {
 
       {step === 'mapping' && parsed && (
         <MappingStep parsed={parsed} mapping={mapping} setMapping={setMapping}
-          onBack={() => { setStep('source'); setParsed(null) }} onNext={goToReview} busy={busy} institution={institution} />
+          onBack={() => { setStep('source'); setParsed(null) }} onNext={() => goToReview()} busy={busy} institution={institution} />
       )}
 
       {step === 'review' && (
@@ -369,7 +386,7 @@ function ReviewStep({ prepared, selected, setSelected, onBack, onConfirm, busy, 
       </Card>
 
       <div className="row between">
-        <Button variant="ghost" onClick={onBack}><ArrowLeft size={16} /> Back</Button>
+        <Button variant="ghost" onClick={onBack}><ArrowLeft size={16} /> {isPdf ? 'Back' : 'Adjust columns'}</Button>
         <Button variant="primary" onClick={onConfirm} disabled={busy || selected.size === 0}>
           {busy ? 'Importing…' : `Import ${selected.size} transaction${selected.size === 1 ? '' : 's'}`} <Check size={16} />
         </Button>

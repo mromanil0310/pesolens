@@ -3,7 +3,7 @@
 import 'fake-indexeddb/auto'
 import { describe, it, expect, afterEach } from '../testkit/expect.js'
 import { db, deleteAllData } from '../db/db.js'
-import { dumpDatabase, readBackup, restoreBackup, checksum, EXCLUDED_TABLES, encrypt, decrypt } from '../lib/backup.js'
+import { dumpDatabase, readBackup, restoreBackup, createBackup, checksum, EXCLUDED_TABLES, encrypt, decrypt } from '../lib/backup.js'
 
 afterEach(async () => {
   await deleteAllData()
@@ -61,5 +61,27 @@ describe('backup — device settings and large files', () => {
   it('encrypts and decrypts a payload of several megabytes', async () => {
     const big = 'peso'.repeat(800_000)
     expect(await decrypt(await encrypt(big, 'pw'), 'pw')).toBe(big)
+  })
+})
+
+describe('backup — remembers when it was made, for the reminder', () => {
+  const txn = (n, isSample = 0) => ({ accountId: 1, date: '2026-12-01', amount: -n, type: 'expense', category: 'Food and Dining', description: `t${n}`, isSample })
+
+  it('creating a backup stamps the time and how many real records it covered', async () => {
+    await db.transactions.bulkAdd([txn(100), txn(200), txn(300, 1)]) // one is sample data
+    const before = Date.now()
+    await createBackup(null)
+    const at = (await db.meta.get('lastBackupAt')).value
+    expect(at >= before).toBe(true)
+    expect((await db.meta.get('lastBackupTxnCount')).value).toBe(2)
+  })
+
+  it('restoring counts as a backup point, and keeps a pending reminder snooze', async () => {
+    await db.transactions.bulkAdd([txn(100)])
+    const text = JSON.stringify(await dumpDatabase())
+    await db.meta.put({ key: 'backupNudgeSnoozedUntil', value: 123 })
+    await restoreBackup(await readBackup(text))
+    expect((await db.meta.get('lastBackupTxnCount')).value).toBe(1)
+    expect((await db.meta.get('backupNudgeSnoozedUntil')).value).toBe(123)
   })
 })

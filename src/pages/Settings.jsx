@@ -1,3 +1,4 @@
+import { usePersisted, NOT_PERSISTED_NOTE } from '../components/BackupNudge.jsx'
 import ThemePicker from '../components/ThemePicker.jsx'
 import { useState, useRef } from 'react'
 import {
@@ -18,6 +19,7 @@ import { formatDate } from '../lib/format.js'
 import { Card, Button, Field, Modal, Spinner, Badge } from '../components/ui.jsx'
 
 export default function Settings() {
+  const persisted = usePersisted()
   const categories = useCategories()
   const rules = useRules()
   const batches = useImportBatches()
@@ -119,7 +121,7 @@ export default function Settings() {
 
       {/* Backup & restore */}
       <Card title={<span className="row" style={{ gap: 7 }}><HardDriveDownload size={16} /> Backup & restore</span>} className="mb">
-        <div className="banner info mb"><Info size={18} /><span>Browser storage can be cleared if you wipe browsing data or lose this device. <b>Back up regularly</b> and keep the file somewhere safe. Kept receipt pictures are <b>not</b> included in backups.</span></div>
+        <div className="banner info mb"><Info size={18} /><span>Browser storage can be cleared if you wipe browsing data or lose this device. <b>Back up regularly</b> and keep the file somewhere safe. Kept receipt pictures are <b>not</b> included in backups.{persisted === false && <> {NOT_PERSISTED_NOTE}</>}</span></div>
         <div className="inline-fields" style={{ alignItems: 'flex-end' }}>
           <Field label="Backup password (optional, recommended)">
             <input type="password" value={backupPw} onChange={(e) => setBackupPw(e.target.value)} placeholder="Choose a password" />

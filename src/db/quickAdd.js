@@ -49,7 +49,11 @@ export async function saveQuickEntry(form) {
     return { id, total: Math.abs(record.amount), merged: false }
   })
 
-  await rememberChoices({ accountId: record.accountId, ...(shortcut ? { shortcut } : {}) })
+  const prefs = await getMeta(PREFS_KEY, {})
+  await rememberChoices({
+    accountId: record.accountId,
+    ...(shortcut ? { shortcut, dayTotal: { ...(prefs.dayTotal || {}), [shortcut]: Boolean(addToDayTotal) } } : {}),
+  })
   return result
 }
 

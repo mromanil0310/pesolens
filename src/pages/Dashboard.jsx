@@ -1,3 +1,4 @@
+import BackupNudge from '../components/BackupNudge.jsx'
 import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -91,6 +92,8 @@ export default function Dashboard() {
         <FirstRun hasAccounts={accounts.length > 0} />
       ) : (
         <>
+          <BackupNudge mode="desktop" />
+
           {transferCount > 0 && (
             <div className="banner info mb">
               <ArrowLeftRight size={18} />

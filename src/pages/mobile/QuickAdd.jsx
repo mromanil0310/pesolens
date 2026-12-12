@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import { createAccount } from '../../db/db.js'
 import { saveQuickEntry, saveQuickTransfer, ensureCashWallet, PREFS_KEY } from '../../db/quickAdd.js'
-import { QUICK_CATEGORIES, summarizeDay } from '../../lib/quickAdd.js'
+import { QUICK_CATEGORIES, summarizeDay, suggestShortcut, frequentAmounts, dayTotalChoice } from '../../lib/quickAdd.js'
 import { INCOME_CATEGORIES } from '../../lib/categories.js'
-import { useAccounts, useTransactions, useMeta, useToast } from '../../state/store.jsx'
-import { formatPeso, toCentavos } from '../../lib/money.js'
+import { useAccounts, useTransactions, useRules, useMeta, useToast } from '../../state/store.jsx'
+import { formatPeso, toCentavos, toPesos } from '../../lib/money.js'
 import { todayISO, addDaysISO } from '../../lib/format.js'
 import { Button, Field, Spinner } from '../../components/ui.jsx'
 
@@ -16,11 +16,13 @@ export default function QuickAdd() {
   const accounts = useAccounts()
   const txns = useTransactions()
   const prefs = useMeta(PREFS_KEY, null)
+  const rules = useRules()
   const toast = useToast()
 
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
   const [shortcut, setShortcut] = useState('')
+  const [pickedByHand, setPickedByHand] = useState(false) // a tapped chip always beats a guess
   const [incomeCategory, setIncomeCategory] = useState(INCOME_CATEGORIES[0])
   const [accountId, setAccountId] = useState('')
   const [toAccountId, setToAccountId] = useState('')
@@ -41,6 +43,18 @@ export default function QuickAdd() {
     setAccountId((a) => a || String(prefs.accountId || ''))
   }, [prefs])
 
+  // Guess the category from what was typed ("Jollibee" → Meals), unless the user tapped one.
+  const guess = type === 'expense' && !pickedByHand ? suggestShortcut(merchant || description, rules || []) : ''
+  const activeShortcut = type === 'expense' ? (guess || shortcut) : ''
+
+  // "Add to the day's total" is remembered per category (fares: on; meals: off).
+  const [totalFor, setTotalFor] = useState('') // category the checkbox was last set for
+  useEffect(() => {
+    if (!prefs || !activeShortcut || totalFor === activeShortcut) return
+    setTotalFor(activeShortcut)
+    setAddToDayTotal(dayTotalChoice(prefs, activeShortcut))
+  }, [prefs, activeShortcut, totalFor])
+
   if (accounts === null || txns === null) return <Spinner />
 
   const usable = accounts.filter((a) => !a.archived)
@@ -49,7 +63,10 @@ export default function QuickAdd() {
     : String((usable.find((a) => a.type === 'cash') || usable[0])?.id || '')
   const today = todayISO()
   const spentToday = summarizeDay(txns, today).total
-  const picked = QUICK_CATEGORIES.find((c) => c.id === shortcut)
+  const picked = QUICK_CATEGORIES.find((c) => c.id === activeShortcut)
+  // Your own repeat amounts for this category — nothing is assumed.
+  const amountChips = picked ? frequentAmounts(txns, picked.category) : []
+  const pickShortcut = (id) => { setShortcut(id); setPickedByHand(true) }
 
   async function addAccount() {
     const name = newAccount.trim()
@@ -83,6 +100,8 @@ export default function QuickAdd() {
         'good'
       )
       setAmount(''); setDescription(''); setMerchant(''); setNotes('')
+      if (guess) setShortcut(guess)
+      setPickedByHand(false)
     } finally {
       setBusy(false)
     }
@@ -111,14 +130,28 @@ export default function QuickAdd() {
         {type === 'expense' && (
           <div className="quick-cats mb" role="group" aria-label="Category">
             {QUICK_CATEGORIES.map((c) => (
-              <button type="button" key={c.id} className={`chip ${shortcut === c.id ? 'active' : ''}`} aria-pressed={shortcut === c.id} onClick={() => setShortcut(c.id)}>{c.label}</button>
+              <button type="button" key={c.id} className={`chip ${activeShortcut === c.id ? 'active' : ''}`} aria-pressed={activeShortcut === c.id} onClick={() => pickShortcut(c.id)}>{c.label}</button>
             ))}
           </div>
         )}
+        {amountChips.length > 0 && (
+          <div className="chips mb" role="group" aria-label={`Amounts you often spend on ${picked?.label}`}>
+            {amountChips.map((cents) => (
+              <button type="button" key={cents} className={`chip ${toCentavos(amount) === cents ? 'active' : ''}`} onClick={() => setAmount(String(toPesos(cents)))}>{formatPeso(cents)}</button>
+            ))}
+          </div>
+        )}
+        {type !== 'transfer' && (
+          <Field label="Where? (optional)" id="qa-where" hint={guess && picked ? `Looks like ${picked.label} — tap another category to change it.` : undefined}>
+            <input id="qa-where" value={merchant} onChange={(e) => setMerchant(e.target.value)} autoComplete="off" placeholder="e.g. Jollibee, Grab, SM" />
+          </Field>
+        )}
         {type === 'income' && (
-          <Field label="Category"><select value={incomeCategory} onChange={(e) => setIncomeCategory(e.target.value)}>
-            {INCOME_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-          </select></Field>
+          <div className="quick-cats mb" role="group" aria-label="Category">
+            {INCOME_CATEGORIES.map((c) => (
+              <button type="button" key={c} className={`chip ${incomeCategory === c ? 'active' : ''}`} aria-pressed={incomeCategory === c} onClick={() => setIncomeCategory(c)}>{c}</button>
+            ))}
+          </div>
         )}
 
         <div className="inline-fields">
@@ -160,7 +193,6 @@ export default function QuickAdd() {
           <summary>More details (optional)</summary>
           <div style={{ marginTop: 10 }}>
             {type !== 'transfer' && <Field label="Description"><input value={description} onChange={(e) => setDescription(e.target.value)} /></Field>}
-            {type !== 'transfer' && <Field label="Merchant"><input value={merchant} onChange={(e) => setMerchant(e.target.value)} /></Field>}
             <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
           </div>
         </details>

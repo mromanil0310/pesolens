@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Camera, Images, FileArchive, ScanText, RotateCcw, Trash2, AlertTriangle, ReceiptText } from 'lucide-react'
 import { db } from '../db/db.js'
 import { ensureCashWallet } from '../db/quickAdd.js'
-import { addImages, processQueue, retryReceipt, removeReceipt, deleteReceiptImage, saveReceipt, attachReceipt, queueCounts } from '../db/receipts.js'
+import { addImages, processQueue, retryReceipt, removeReceipt, deleteReceiptImage, saveReceipt, attachReceipt, queueCounts, isReading, subscribeReading } from '../db/receipts.js'
 import { recognize, closeOcr } from '../lib/ocrEngine.js'
 import { possibleDuplicates } from '../lib/receiptReview.js'
 import { readImagesFromZip } from '../lib/zip.js'
@@ -41,7 +41,8 @@ export default function Receipts({ desktop = false, embedded = false }) {
   const txns = useTransactions()
   const rules = useRules()
   const toast = useToast()
-  const [reading, setReading] = useState(false)
+  // Reading carries on if you leave this page, so ask the queue rather than remember it here.
+  const reading = useSyncExternalStore(subscribeReading, isReading)
   const [reviewing, setReviewing] = useState(null) // receipt id
   const [viewing, setViewing] = useState(null) // saved receipt
 
@@ -52,14 +53,11 @@ export default function Receipts({ desktop = false, embedded = false }) {
   if (receipts === null || accounts === null || txns === null || rules === null) return <Spinner />
 
   async function read() {
-    setReading(true)
     try {
       const result = await processQueue(recognize)
       if (!result.busy) await closeOcr()
     } catch (err) {
       toast.push(err.message || 'Could not start the text reader.', 'danger')
-    } finally {
-      setReading(false)
     }
   }
 
@@ -124,7 +122,7 @@ export default function Receipts({ desktop = false, embedded = false }) {
 
       {counts.total > 0 && (
         <p className="small muted" role="status">
-          {reading ? 'Reading pictures… keep this screen open. ' : ''}
+          {reading ? 'Reading pictures… you can use other pages meanwhile — just keep PesoLens open. ' : ''}
           {counts.total} total · {counts.processed} processed · {counts.ready} to check ({counts.needsCheck} with unsure fields) · {counts.failed} failed · {counts.saved} saved
         </p>
       )}
