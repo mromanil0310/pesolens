@@ -115,11 +115,12 @@ export default function Settings() {
       <Card title={<span className="row" style={{ gap: 7 }}><HardDriveDownload size={16} /> Backup & restore</span>} className="mb">
         <div className="banner info mb"><Info size={18} /><span>Browser storage can be cleared if you wipe browsing data or lose this device. <b>Back up regularly</b> and keep the file somewhere safe. Kept receipt pictures are <b>not</b> included in backups.</span></div>
         <div className="inline-fields" style={{ alignItems: 'flex-end' }}>
-          <Field label="Backup password (optional, recommended)" hint="Encrypts your backup with AES-256. Without it, the backup is plain readable JSON.">
+          <Field label="Backup password (optional, recommended)">
             <input type="password" value={backupPw} onChange={(e) => setBackupPw(e.target.value)} placeholder="Choose a password" />
           </Field>
-          <div className="field"><label>&nbsp;</label><Button variant="primary" onClick={doBackup}><Download size={16} /> Download backup</Button></div>
+          <div className="field"><Button variant="primary" onClick={doBackup}><Download size={16} /> Download backup</Button></div>
         </div>
+        <p className="small muted" style={{ margin: '-6px 0 0' }}>Encrypts your backup with AES-256. Without it, the backup is plain readable JSON.</p>
         <div className="divider" />
         <div className="row between wrap" style={{ gap: 10 }}>
           <div><div style={{ fontWeight: 600 }}>Restore from a backup</div><p className="small muted" style={{ margin: '3px 0 0' }}>This replaces your current data. We verify the file first.</p></div>
