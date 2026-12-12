@@ -3,6 +3,7 @@ import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
 } from 'recharts'
 import { Download, FileSpreadsheet, BarChart3 } from 'lucide-react'
+import { useChartPalette } from '../state/useTheme.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex, categoryColor } from '../state/store.jsx'
 import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, spendingByCategory, spendingByAccount,
@@ -18,10 +19,13 @@ import { formatMonth, currentMonthKey, todayISO } from '../lib/format.js'
 import { exportRowsCSV, exportReportExcel } from '../lib/exportData.js'
 import { Card, Button, Field, EmptyState, Spinner, CatDot, Badge } from '../components/ui.jsx'
 
+const tipStyle = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: 'var(--shadow-sm)', color: 'var(--ink)', fontSize: 13 }
+
 export default function Reports() {
   const accounts = useAccounts()
   const txns = useTransactions()
   const subs = useSubscriptions()
+  const palette = useChartPalette()
   const policies = useInsurancePolicies()
   const loans = useLoans()
 
@@ -131,10 +135,10 @@ export default function Reports() {
               <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
               <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={11} stroke="var(--muted)" />
               <YAxis tickFormatter={formatPesoCompact} fontSize={11} stroke="var(--muted)" width={54} />
-              <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} />
-              <Line type="monotone" dataKey="income" name="Money In" stroke="#16a394" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="expenses" name="Money Out" stroke="#1d4e7a" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="net" name="Net" stroke="#e0a52b" strokeWidth={2} strokeDasharray="4 3" dot={false} />
+              <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} contentStyle={tipStyle} labelStyle={{ color: 'var(--ink)' }} itemStyle={{ color: 'var(--ink)' }} />
+              <Line type="monotone" dataKey="income" name="Money In" stroke={palette.moneyIn} strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="expenses" name="Money Out" stroke={palette.moneyOut} strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="net" name="Net" stroke={palette.net} strokeWidth={2} strokeDasharray="4 3" dot={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>

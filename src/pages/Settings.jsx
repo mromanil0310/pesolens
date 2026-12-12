@@ -1,3 +1,4 @@
+import ThemePicker from '../components/ThemePicker.jsx'
 import { useState, useRef } from 'react'
 import {
   Shield, Database, Download, Upload, Trash2, Tag, Sparkles, History, Plus, X,
@@ -90,11 +91,16 @@ export default function Settings() {
     <>
       <div className="page-head"><h1>Settings</h1><p>Manage your data, categories and privacy — all stored on this device.</p></div>
 
+      <Card title="Appearance" className="mb">
+        <ThemePicker />
+        <p className="small muted" style={{ margin: '10px 0 0' }}>"Match my device" follows your phone or computer's light/dark setting. This is remembered on this device only.</p>
+      </Card>
+
       <ModeCard mode="desktop" />
       <InstallHelp />
 
       {/* Sample data */}
-      <Card title={<span className="row" style={{ gap: 7 }}><Sparkles size={16} color="var(--teal-600)" /> Sample data</span>} className="mb">
+      <Card title={<span className="row" style={{ gap: 7 }}><Sparkles size={16} color="var(--accent-text)" /> Sample data</span>} className="mb">
         {sampleLoaded ? (
           <div className="row between wrap" style={{ gap: 10 }}>
             <p className="small muted" style={{ margin: 0 }}>Sample data is loaded so you can explore. It's clearly labelled and never mixed with your real records.</p>
@@ -199,7 +205,7 @@ export default function Settings() {
       </Card>
 
       {/* Privacy */}
-      <Card title={<span className="row" style={{ gap: 7 }}><Shield size={16} color="var(--teal-600)" /> Your privacy</span>} className="mb">
+      <Card title={<span className="row" style={{ gap: 7 }}><Shield size={16} color="var(--accent-text)" /> Your privacy</span>} className="mb">
         <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--ink-soft)', fontSize: 14, lineHeight: 1.7 }}>
           <li>All your data is stored <b>only in this browser</b>, using IndexedDB on your device.</li>
           <li>There is <b>no account, no cloud sync, no server</b>. Nothing you import is uploaded anywhere.</li>

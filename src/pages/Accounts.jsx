@@ -167,7 +167,7 @@ function AccountList({ title, list, onEdit, liability }) {
           <Card key={a.id}>
             <div className="row between">
               <div className="row">
-                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--teal-50)', color: 'var(--teal-600)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={20} /></div>
+                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--teal-50)', color: 'var(--accent-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={20} /></div>
                 <div>
                   <div style={{ fontWeight: 650 }}>{a.name}</div>
                   <div className="small muted">{a.institution || ACCOUNT_TYPES.find((t) => t.value === a.type)?.label} · {a.count} transaction{a.count === 1 ? '' : 's'}{a.isSample ? ' · Sample' : ''}</div>
@@ -178,7 +178,7 @@ function AccountList({ title, list, onEdit, liability }) {
             <div className="divider" />
             <div className="row between">
               <span className="muted small">{liability ? 'Amount owed' : 'Current balance'}</span>
-              <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: liability && a.balance > 0 ? 'var(--danger)' : 'var(--navy-900)' }}>{formatPeso(a.balance)}</span>
+              <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: liability && a.balance > 0 ? 'var(--danger)' : 'var(--heading)' }}>{formatPeso(a.balance)}</span>
             </div>
           </Card>
         )
@@ -200,7 +200,7 @@ function ObligationList({ title, icon: Icon, list, onOpen }) {
         <Card key={item.id} onClick={onOpen} style={{ cursor: 'pointer' }}>
           <div className="row between">
             <div className="row">
-              <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--teal-50)', color: 'var(--teal-600)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={20} /></div>
+              <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--teal-50)', color: 'var(--accent-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={20} /></div>
               <div>
                 <div style={{ fontWeight: 650 }}>{item.name}</div>
                 <div className="small muted">{item.subtitle}</div>
@@ -210,7 +210,7 @@ function ObligationList({ title, icon: Icon, list, onOpen }) {
           <div className="divider" />
           <div className="row between">
             <span className="muted small">{item.label}{item.paid && item.owed > 0 ? ' · paid' : ''}</span>
-            <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: item.owed <= 0 ? 'var(--navy-900)' : item.paid ? 'var(--good)' : 'var(--danger)' }}>{formatPeso(item.owed)}</span>
+            <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: item.owed <= 0 ? 'var(--heading)' : item.paid ? 'var(--good)' : 'var(--danger)' }}>{formatPeso(item.owed)}</span>
           </div>
           {item.note && <div className="small muted mt-sm">{item.note}</div>}
         </Card>

@@ -29,7 +29,7 @@ export default function OnboardingTour({ onClose }) {
         </>
       }>
       <div style={{ textAlign: 'center', padding: '12px 10px 6px' }}>
-        <div style={{ width: 64, height: 64, borderRadius: 16, background: 'var(--teal-50)', color: 'var(--teal-600)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+        <div style={{ width: 64, height: 64, borderRadius: 16, background: 'var(--teal-50)', color: 'var(--accent-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
           <Icon size={30} />
         </div>
         <h3 style={{ marginBottom: 8 }}>{slide.title}</h3>

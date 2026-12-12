@@ -108,6 +108,9 @@ When you first open PesoLens, choose how this device is used:
 
 You can change this later in **Settings**.
 
+**Light or dark.** Go to **Settings → Appearance** and pick **Match my device**, **Light** or **Dark**.
+The choice is remembered on this device only.
+
 **On the phone.** In **Add**, type the amount, tap a category and **Save**. **Today** shows what you
 recorded on this phone only. In **Scan**, take a photo of a receipt or choose screenshots, then tap
 **Check** and correct anything wrong before saving.

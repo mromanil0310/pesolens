@@ -6,6 +6,7 @@ import {
 import {
   TrendingUp, TrendingDown, Wallet, PiggyBank, ArrowRight, Upload, Sparkles, ArrowLeftRight, Lightbulb,
 } from 'lucide-react'
+import { useChartPalette } from '../state/useTheme.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
 import { accountBalance, isLiability } from '../db/db.js'
 import {
@@ -19,10 +20,13 @@ import { Card, Button, EmptyState, Spinner, CatDot, Badge } from '../components/
 import { categoryColor } from '../state/store.jsx'
 import OnboardingTour from '../components/Onboarding.jsx'
 
+const tipStyle = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: 'var(--shadow-sm)', color: 'var(--ink)', fontSize: 13 }
+
 export default function Dashboard() {
   const accounts = useAccounts()
   const txns = useTransactions()
   const subs = useSubscriptions()
+  const palette = useChartPalette()
   const policies = useInsurancePolicies()
   const loans = useLoans()
 
@@ -95,16 +99,25 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* Stat tiles */}
-          <div className="grid cols-4 mb">
-            <div className="card stat"><span className="label"><TrendingUp size={15} color="var(--good)" /> Money In</span><span className="value pos">{formatPeso(income)}</span></div>
-            <div className="card stat"><span className="label"><TrendingDown size={15} color="var(--warn)" /> Money Out</span>
+          {/* This month at a glance: the net result leads, the pieces sit beside it */}
+          <div className="card summary mb">
+            <div className="lead">
+              <span className="label">Net this month</span>
+              <span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span>
+              <span className="note">Savings rate {rate}%</span>
+            </div>
+            <div>
+              <span className="label"><span className="metric-icon in"><TrendingUp size={15} /></span> Money In</span>
+              <span className="value">{formatPeso(income)}</span>
+            </div>
+            <div>
+              <span className="label"><span className="metric-icon out"><TrendingDown size={15} /></span> Money Out</span>
               <span className="value">{formatPeso(expenses)}</span>
               {expenseDelta !== null && <span className={`delta ${expenseDelta > 0 ? 'up' : 'down'}`}>{expenseDelta > 0 ? '▲' : '▼'} {Math.abs(expenseDelta)}% vs last month</span>}
             </div>
-            <div className="card stat"><span className="label"><Wallet size={15} /> Net this month</span><span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span></div>
-            <div className="card stat"><span className="label"><PiggyBank size={15} /> Available balance</span><span className="value">{formatPeso(available)}</span>
-              <span className="delta" style={{ color: 'var(--muted)' }}>Savings rate {rate}%</span>
+            <div>
+              <span className="label"><span className="metric-icon"><PiggyBank size={15} /></span> Available balance</span>
+              <span className="value">{formatPeso(available)}</span>
             </div>
           </div>
 
@@ -121,15 +134,16 @@ export default function Dashboard() {
                         <Pie data={byCategory} dataKey="amount" nameKey="category" cx="50%" cy="50%" innerRadius={48} outerRadius={80} paddingAngle={2}>
                           {byCategory.map((d) => <Cell key={d.category} fill={categoryHex(d.category)} />)}
                         </Pie>
-                        <Tooltip formatter={(v) => formatPeso(v)} />
+                        <Tooltip formatter={(v) => formatPeso(v)} contentStyle={tipStyle} itemStyle={{ color: 'var(--ink)' }} />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
                   <div style={{ flex: 1, minWidth: 180 }}>
                     {byCategory.map((d) => (
-                      <div key={d.category} className="row between" style={{ padding: '5px 0' }}>
+                      <div key={d.category} className="cat-row">
                         <span className="row small" style={{ gap: 8 }}><CatDot color={categoryColor(d.category)} />{d.category}</span>
                         <span className="small nowrap" style={{ fontWeight: 600 }}>{formatPeso(d.amount)}</span>
+                        <div className="share"><span style={{ width: `${expenses > 0 ? Math.min(100, (d.amount / expenses) * 100) : 0}%`, background: categoryHex(d.category) }} /></div>
                       </div>
                     ))}
                   </div>
@@ -145,10 +159,10 @@ export default function Dashboard() {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
                     <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={11} stroke="var(--muted)" />
                     <YAxis tickFormatter={(v) => formatPesoCompact(v)} fontSize={11} stroke="var(--muted)" width={54} />
-                    <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} />
+                    <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} contentStyle={tipStyle} labelStyle={{ color: 'var(--ink)' }} itemStyle={{ color: 'var(--ink)' }} cursor={{ fill: 'var(--surface-2)' }} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="income" name="Money In" fill="#16a394" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="expenses" name="Money Out" fill="#1d4e7a" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="income" name="Money In" fill={palette.moneyIn} radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="expenses" name="Money Out" fill={palette.moneyOut} radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -159,7 +173,7 @@ export default function Dashboard() {
             {/* Recent transactions */}
             <Card title="Recent activity" action={<Link className="small" to="/transactions">See all</Link>}>
               {recent.map((t) => (
-                <div key={t.id} className="row between" style={{ padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
+                <div key={t.id} className="tx-row">
                   <div>
                     <div style={{ fontWeight: 550, fontSize: 14 }}>{t.description}</div>
                     <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? 'Transfer' : t.category}</div>

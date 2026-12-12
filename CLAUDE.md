@@ -40,6 +40,7 @@ accounting software** — keep it simple, accurate, and private over clever.
 - JSX only in `.jsx` files (the build uses esbuild, not Babel — see `docs/ARCHITECTURE.md`).
 - Only free/open-source deps; no paid runtime services, no API keys.
 - Add a `node --test` case for any new pure logic in `src/lib` or `src/db/db.js`.
+- Colours come from the theme tokens in `src/styles/global.css` (`var(--surface)`, `var(--ink)`, …), never hard-coded hex, so light and dark both work. A new token needs a plain light value *and* a `light-dark(light, dark)` pair (`themeCss.test.js` checks they agree). Charts take colours from `useChartPalette()`; call it above any early return.
 - Plain, Filipino-friendly labels in the UI (Money In/Out, not "debit/credit"); avoid accounting jargon.
 
 ## Commands

@@ -1,3 +1,4 @@
+import ThemePicker from '../../components/ThemePicker.jsx'
 import { useState } from 'react'
 import { Download } from 'lucide-react'
 import { setMeta } from '../../db/db.js'
@@ -23,6 +24,10 @@ export default function MobileSettings() {
   return (
     <>
       <div className="page-head"><h1>Settings</h1></div>
+      <Card title="Appearance" className="mb">
+        <ThemePicker />
+      </Card>
+
       <ModeCard mode="mobile" />
 
       <Card title="Receipt photos" className="mb">

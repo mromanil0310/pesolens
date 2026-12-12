@@ -189,7 +189,7 @@ export default function Import({ embedded = false }) {
                   onDrop={(e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]) }}>
                   {busy ? <p className="muted">Reading file…</p> : (
                     <>
-                      <Upload size={28} style={{ color: 'var(--teal-600)' }} />
+                      <Upload size={28} style={{ color: 'var(--accent-text)' }} />
                       <p style={{ margin: '8px 0 0', fontWeight: 600 }}>Click to choose, or drop your file here</p>
                       <p className="small muted" style={{ margin: '4px 0 0' }}>{file ? file.name : 'CSV, Excel or PDF'}</p>
                     </>

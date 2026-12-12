@@ -122,7 +122,7 @@ export default function App() {
         ))}
         {!mobile && (
           <button className={`more-wrap ${moreOpen ? 'active' : ''}`} onClick={() => setMoreOpen((o) => !o)}
-            style={{ background: 'none', border: 'none', color: moreOpen ? 'var(--teal-600)' : 'var(--muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 500, cursor: 'pointer', flex: 1 }}>
+            style={{ background: 'none', border: 'none', color: moreOpen ? 'var(--accent-text)' : 'var(--muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 500, cursor: 'pointer', flex: 1 }}>
             <MoreHorizontal size={20} /> More
           </button>
         )}

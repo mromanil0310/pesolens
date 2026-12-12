@@ -7,7 +7,11 @@ import { ToastProvider } from './state/store.jsx'
 import UpdateBanner from './components/UpdateBanner.jsx'
 import { db, getMeta, setMeta } from './db/db.js'
 import { defaultCategories } from './lib/categories.js'
+import { applyTheme } from './lib/theme.js'
 import './styles/global.css'
+
+// Set light/dark before anything renders so there is no flash of the wrong theme.
+applyTheme()
 
 // One-time bootstrap: make sure the default categories exist. Runs before the
 // app renders so pages can rely on categories being present.
