@@ -1,8 +1,7 @@
 import { useState, useRef } from 'react'
-import { Link } from 'react-router-dom'
 import {
   Shield, Database, Download, Upload, Trash2, Tag, Sparkles, History, Plus, X,
-  FileSpreadsheet, AlertTriangle, Info, HardDriveDownload, Wand2, ArrowLeftRight,
+  FileSpreadsheet, AlertTriangle, Info, HardDriveDownload, Wand2,
 } from 'lucide-react'
 import { db, clearSampleData, deleteAllData } from '../db/db.js'
 import {
@@ -127,12 +126,6 @@ export default function Settings() {
           <input ref={restoreRef} type="file" accept=".json,.pesobak,application/json,application/octet-stream" style={{ display: 'none' }} onChange={(e) => onRestoreFile(e.target.files[0])} />
           <Button variant="ghost" onClick={() => restoreRef.current?.click()}><Upload size={16} /> Choose backup file</Button>
         </div>
-      </Card>
-
-      {/* Two-device transfer */}
-      <Card title={<span className="row" style={{ gap: 7 }}><ArrowLeftRight size={16} /> Transfer between your devices</span>} className="mb">
-        <p className="small muted" style={{ marginTop: -6 }}>Bring in records from your phone with an encrypted <code>.peso</code> file — no account, no cloud.</p>
-        <Link to="/from-phone" className="btn ghost"><Upload size={16} /> Import from phone</Link>
       </Card>
 
       {/* Export */}

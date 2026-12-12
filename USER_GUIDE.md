@@ -38,7 +38,7 @@ history"**. Choose **CSV** or **Excel** if the app offers it — these work best
 also works.
 
 ### Import into PesoLens
-1. Go to **Import Statements**.
+1. Go to **Receipt Inbox** and open the **Statements** tab.
 2. Choose the institution (e.g. GCash) and which PesoLens account it goes into.
 3. Pick your file.
 4. PesoLens shows a **preview**. If any columns look wrong, fix them in the **Map columns** step.

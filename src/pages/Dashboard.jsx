@@ -196,7 +196,7 @@ function FirstRun({ hasAccounts }) {
           <Step n={1} title="Add your accounts" done={hasAccounts} to="/accounts" cta="Add account">
             GCash, Maya, your bank, cash — wherever your money is.
           </Step>
-          <Step n={2} title="Import a statement" to="/import" cta="Import now">
+          <Step n={2} title="Import a statement" to="/receipts?tab=statements" cta="Import now">
             Bring in your transactions from a CSV, Excel or PDF export.
           </Step>
           <Step n={3} title="See where it goes" to="/reports" cta="Explore">

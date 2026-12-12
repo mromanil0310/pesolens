@@ -3,7 +3,7 @@ import { Routes, Route, NavLink, Navigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   LayoutDashboard, ReceiptText, Wallet, Target, Repeat, Shield, HandCoins, BarChart3, Settings as SettingsIcon,
-  Upload, MoreHorizontal, PlusCircle, CalendarDays, ScanText, Smartphone, Send,
+  MoreHorizontal, PlusCircle, CalendarDays, ScanText, Smartphone, Send,
 } from 'lucide-react'
 import Dashboard from './pages/Dashboard.jsx'
 import Transactions from './pages/Transactions.jsx'
@@ -14,7 +14,7 @@ import Insurance from './pages/Insurance.jsx'
 import Loans from './pages/Loans.jsx'
 import Reports from './pages/Reports.jsx'
 import SettingsPage from './pages/Settings.jsx'
-import Import from './pages/Import.jsx'
+import ReceiptInbox from './pages/ReceiptInbox.jsx'
 import ImportFromPhone from './pages/ImportFromPhone.jsx'
 import SendToComputer from './pages/mobile/SendToComputer.jsx'
 import Receipts from './pages/Receipts.jsx'
@@ -29,8 +29,7 @@ import { MODE_KEY } from './lib/deviceMode.js'
 // window size. A screen that isn't listed for a mode has no route in it.
 const DESKTOP_NAV = [
   { to: '/dashboard', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, element: <Dashboard /> },
-  { to: '/import', label: 'Import Statements', short: 'Import', icon: Upload, element: <Import /> },
-  { to: '/receipts', label: 'Receipt Inbox', icon: ScanText, element: <Receipts desktop /> },
+  { to: '/receipts', label: 'Receipt Inbox', short: 'Inbox', icon: ScanText, element: <ReceiptInbox /> },
   { to: '/from-phone', label: 'From phone', icon: Smartphone, element: <ImportFromPhone /> },
   { to: '/transactions', label: 'Transactions', short: 'Activity', icon: ReceiptText, element: <Transactions /> },
   { to: '/accounts', label: 'Accounts', icon: Wallet, element: <Accounts /> },
@@ -51,7 +50,7 @@ const MOBILE_NAV = [
 ]
 
 // Primary items in a narrow window's bottom bar; the rest go under "More".
-const PRIMARY = ['/dashboard', '/transactions', '/import', '/accounts']
+const PRIMARY = ['/dashboard', '/transactions', '/receipts', '/accounts']
 
 const navClass = ({ isActive }) => (isActive ? 'active' : '')
 
@@ -100,6 +99,7 @@ export default function App() {
         <main className="content">
           <Routes>
             {nav.map((n) => <Route key={n.to} path={n.to} element={n.element} />)}
+            {!mobile && <Route path="/import" element={<Navigate to="/receipts?tab=statements" replace />} />}
             <Route path="*" element={<Navigate to={home} replace />} />
           </Routes>
         </main>

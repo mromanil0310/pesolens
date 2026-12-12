@@ -19,7 +19,7 @@ const FIELD_LABELS = {
   reference: 'Reference No.',
 }
 
-export default function Import() {
+export default function Import({ embedded = false }) {
   const accounts = useAccounts()
   const toast = useToast()
   const navigate = useNavigate()
@@ -137,10 +137,12 @@ export default function Import() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Import Statements</h1>
-        <p>Bring in transactions from GCash, Maya, banks and more. Files are read on your device only — nothing is uploaded.</p>
-      </div>
+      {!embedded && (
+        <div className="page-head">
+          <h1>Import Statements</h1>
+          <p>Bring in transactions from GCash, Maya, banks and more. Files are read on your device only — nothing is uploaded.</p>
+        </div>
+      )}
 
       <div className="row wrap mb" style={{ gap: 6 }}>
         {STEPS.map(([key, label], i) => (

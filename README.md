@@ -41,7 +41,7 @@ You don't need to install anything complicated. The easiest ways to use PesoLens
 
 To bring in your own money:
 1. In your bank or wallet app, **export your statement** (choose CSV or Excel if offered).
-2. In PesoLens, go to **Import Statements**, pick the account, choose your file, and follow the steps.
+2. In PesoLens, go to **Receipt Inbox → Statements**, pick the account, choose your file, and follow the steps.
 3. Review the transactions and tap **Import**.
 
 👉 See **[USER_GUIDE.md](USER_GUIDE.md)** for a friendly step-by-step walkthrough.

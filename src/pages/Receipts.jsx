@@ -35,7 +35,7 @@ function Thumb({ blob, name }) {
   return url ? <img className="thumb" src={url} alt={name} /> : <span className="thumb empty-thumb"><ReceiptText size={18} /></span>
 }
 
-export default function Receipts({ desktop = false }) {
+export default function Receipts({ desktop = false, embedded = false }) {
   const receipts = useLiveQuery(() => db.receipts.orderBy('createdAt').reverse().toArray(), [], null)
   const accounts = useAccounts()
   const txns = useTransactions()
@@ -98,16 +98,20 @@ export default function Receipts({ desktop = false }) {
 
   return (
     <>
-      <div className="page-head">
-        <h1>{desktop ? 'Receipt Inbox' : 'Scan'}</h1>
-        <p>Receipts and GCash, Maya or bank screenshots are read on this device. Nothing is saved until you check it.</p>
-      </div>
+      {!embedded && (
+        <div className="page-head">
+          <h1>{desktop ? 'Receipt Inbox' : 'Scan'}</h1>
+          <p>Receipts and GCash, Maya or bank screenshots are read on this device. Nothing is saved until you check it.</p>
+        </div>
+      )}
 
       <div className="row wrap mb">
-        <label className="btn primary"><Camera size={18} /> Take photo
-          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={picker(add)} />
-        </label>
-        <label className="btn ghost"><Images size={18} /> Choose pictures
+        {!desktop && (
+          <label className="btn primary"><Camera size={18} /> Take photo
+            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={picker(add)} />
+          </label>
+        )}
+        <label className={`btn ${desktop ? 'primary' : 'ghost'}`}><Images size={18} /> Choose pictures
           <input type="file" accept="image/*" multiple className="sr-only" onChange={picker(add)} />
         </label>
         {desktop && (
