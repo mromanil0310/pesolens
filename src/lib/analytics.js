@@ -3,9 +3,12 @@
 // transfers are ALWAYS excluded from income/expense/cash-flow so money moving
 // between your own accounts is never double-counted.
 
-import { monthKey } from './format.js'
+import { monthKey, currentMonthKey } from './format.js'
 import { formatPeso } from './money.js'
 import { totalMonthlyCost } from './subscriptions.js'
+import { totalDueInMonth } from './insurance.js'
+import { isPaidOff, totalMonthlyDue } from './loans.js'
+import { creditCardsOwing } from './budgets.js'
 
 export function isTransfer(t) {
   return t.type === 'transfer' || !!t.transferGroupId
@@ -111,7 +114,7 @@ export function availableMonths(txns) {
  * Generate plain-language, data-backed insights comparing this month to last.
  * Returns an array of {tone, text}. Never invents figures.
  */
-export function buildInsights(txns, thisKey, prevKey, subscriptions = []) {
+export function buildInsights(txns, thisKey, prevKey, subscriptions = [], extras = {}) {
   const insights = []
   const thisTx = inMonth(txns, thisKey)
   const prevTx = inMonth(txns, prevKey)
@@ -151,7 +154,25 @@ export function buildInsights(txns, thisKey, prevKey, subscriptions = []) {
   const confirmed = subscriptions.filter((s) => s.status === 'confirmed')
   if (confirmed.length > 0) {
     const monthly = totalMonthlyCost(confirmed)
-    insights.push({ tone: 'neutral', text: `You have ${confirmed.length} recurring payment${confirmed.length > 1 ? 's' : ''} totaling about ${formatPeso(Math.round(monthly))} a month.` })
+    insights.push({ tone: 'neutral', text: `You have ${confirmed.length} recurring subscription payment${confirmed.length > 1 ? 's' : ''} totaling about ${formatPeso(Math.round(monthly))} a month.` })
+  }
+
+  // Insurance — what is actually billed this month, not an average.
+  const policies = extras.policies || []
+  if (policies.length > 0) {
+    const due = Math.round(totalDueInMonth(policies, extras.month || currentMonthKey()))
+    insights.push({ tone: 'neutral', text: `You have ${policies.length} insurance ${policies.length > 1 ? 'policies' : 'policy'} with ${due > 0 ? formatPeso(due) : 'nothing'} due this month.` })
+  }
+
+  // Loans and credit cards — loan installments plus what the cards currently owe.
+  const activeLoans = (extras.loans || []).filter((l) => !isPaidOff(l))
+  const cards = creditCardsOwing(extras.accounts, extras.txns)
+  if (activeLoans.length > 0 || cards.count > 0) {
+    const parts = []
+    if (activeLoans.length > 0) parts.push(`${activeLoans.length} loan${activeLoans.length > 1 ? 's' : ''}`)
+    if (cards.count > 0) parts.push(`${cards.count} credit card${cards.count > 1 ? 's' : ''}`)
+    const due = Math.round(totalMonthlyDue(activeLoans) + cards.total)
+    insights.push({ tone: 'neutral', text: `You have ${parts.join(' and ')} with ${formatPeso(due)} due this month.` })
   }
 
   // Top spending category.

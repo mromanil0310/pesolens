@@ -6,7 +6,7 @@ import {
 import {
   TrendingUp, TrendingDown, Wallet, PiggyBank, ArrowRight, Upload, Sparkles, ArrowLeftRight, Lightbulb,
 } from 'lucide-react'
-import { useAccounts, useTransactions, useSubscriptions, categoryHex } from '../state/store.jsx'
+import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
 import { accountBalance, isLiability } from '../db/db.js'
 import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, inMonth, spendingByCategory,
@@ -23,6 +23,8 @@ export default function Dashboard() {
   const accounts = useAccounts()
   const txns = useTransactions()
   const subs = useSubscriptions()
+  const policies = useInsurancePolicies()
+  const loans = useLoans()
 
   const months = useMemo(() => {
     const m = availableMonths(txns || [])
@@ -61,7 +63,7 @@ export default function Dashboard() {
 
   const byCategory = spendingByCategory(monthTx).slice(0, 8)
   const trend = monthlyTrend(txns, activeMonth, 6)
-  const insights = buildInsights(txns, activeMonth, prevMonth, subs || [])
+  const insights = buildInsights(txns, activeMonth, prevMonth, subs || [], { policies: policies || [], loans: loans || [], accounts, txns, month: activeMonth })
   const recent = txns.slice(0, 6)
   const transferCount = findTransferCandidates(txns, { dayTolerance: 2 }).length
 

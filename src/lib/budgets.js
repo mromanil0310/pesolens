@@ -30,16 +30,25 @@ export const LOCKED_BUDGET_CATEGORIES = ['Rent', ...AUTO_BUDGET_CATEGORIES]
 /** The page that owns each auto category's amount, for UI hints. */
 export const AUTO_BUDGET_PAGE_NAME = { Subscriptions: 'Subscriptions', Insurance: 'Insurance', 'Debt Payments': 'Loans' }
 
-/** Total currently owed across credit-card accounts, in centavos. */
-export function totalCreditCardDebt(accounts, txns) {
+/** Credit cards with something owed: how many, and the total in centavos. */
+export function creditCardsOwing(accounts, txns) {
   const byAccount = new Map()
   for (const t of txns || []) {
     if (!byAccount.has(t.accountId)) byAccount.set(t.accountId, [])
     byAccount.get(t.accountId).push(t)
   }
-  return (accounts || [])
-    .filter((a) => a.type === 'credit')
-    .reduce((sum, a) => sum + Math.max(0, accountBalance(a, byAccount.get(a.id) || [])), 0)
+  let count = 0
+  let total = 0
+  for (const a of (accounts || []).filter((x) => x.type === 'credit')) {
+    const owed = Math.max(0, accountBalance(a, byAccount.get(a.id) || []))
+    if (owed > 0) { count++; total += owed }
+  }
+  return { count, total }
+}
+
+/** Total currently owed across credit-card accounts, in centavos. */
+export function totalCreditCardDebt(accounts, txns) {
+  return creditCardsOwing(accounts, txns).total
 }
 
 export function isAutoBudgetCategory(category) {

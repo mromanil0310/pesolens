@@ -3,12 +3,16 @@ import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
 } from 'recharts'
 import { Download, FileSpreadsheet, BarChart3 } from 'lucide-react'
-import { useAccounts, useTransactions, useSubscriptions, categoryHex, categoryColor } from '../state/store.jsx'
+import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex, categoryColor } from '../state/store.jsx'
 import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, spendingByCategory, spendingByAccount,
   incomeByCategory, monthlyTrend, availableMonths,
 } from '../lib/analytics.js'
 import { annualizedCost } from '../lib/subscriptions.js'
+import { totalDueInMonth, annualCost, INSURANCE_FREQUENCIES } from '../lib/insurance.js'
+import { isPaidOff, totalMonthlyDue } from '../lib/loans.js'
+import { creditCardsOwing } from '../lib/budgets.js'
+import { accountBalance } from '../db/db.js'
 import { formatPeso, formatPesoCompact, toPesos } from '../lib/money.js'
 import { formatMonth, currentMonthKey, todayISO } from '../lib/format.js'
 import { exportRowsCSV, exportReportExcel } from '../lib/exportData.js'
@@ -18,6 +22,8 @@ export default function Reports() {
   const accounts = useAccounts()
   const txns = useTransactions()
   const subs = useSubscriptions()
+  const policies = useInsurancePolicies()
+  const loans = useLoans()
 
   const allMonths = useMemo(() => availableMonths(txns || []).reverse(), [txns])
   const defaultFrom = allMonths[0] ? `${allMonths[0]}-01` : `${currentMonthKey()}-01`
@@ -32,7 +38,7 @@ export default function Reports() {
     [txns, rangeFrom, rangeTo]
   )
 
-  if (accounts === null || txns === null) return <Spinner />
+  if (accounts === null || txns === null || policies === null || loans === null) return <Spinner />
 
   if (txns.length === 0) {
     return (
@@ -54,6 +60,19 @@ export default function Reports() {
   const confirmedSubs = (subs || []).filter((s) => s.status === 'confirmed')
   const recurringMonthly = confirmedSubs.reduce((a, s) => a + (s.frequency === 'annual' ? s.amount / 12 : s.frequency === 'weekly' ? s.amount * 4.33 : s.frequency === 'biweekly' ? s.amount * 2.17 : s.amount), 0)
   const recurringAnnual = confirmedSubs.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
+
+  // Insurance — what is billed this month, and the yearly total.
+  const insuranceDue = totalDueInMonth(policies, currentMonthKey())
+  const insuranceAnnual = policies.reduce((a, p) => a + annualCost(p.premiumAmount, p.frequency), 0)
+  const freqLabel = (f) => (INSURANCE_FREQUENCIES.find(([v]) => v === f) || [f, f])[1]
+
+  // Loans & credit cards — installments plus what the cards currently owe.
+  const activeLoans = loans.filter((l) => !isPaidOff(l))
+  const cardsOwing = creditCardsOwing(accounts, txns)
+  const owingCards = accounts.filter((a) => a.type === 'credit')
+    .map((a) => ({ ...a, owed: Math.max(0, accountBalance(a, txns.filter((t) => t.accountId === a.id))) }))
+    .filter((a) => a.owed > 0)
+  const debtDue = totalMonthlyDue(activeLoans) + cardsOwing.total
 
   // Year-to-date
   const year = todayISO().slice(0, 4)
@@ -149,7 +168,7 @@ export default function Reports() {
       </div>
 
       <div className="grid cols-2">
-        <Card title="Recurring payments">
+        <Card title="Recurring subscription payments">
           {confirmedSubs.length === 0 ? (
             <p className="muted small">No confirmed recurring payments yet. Check the Subscriptions page.</p>
           ) : (
@@ -160,6 +179,44 @@ export default function Reports() {
               {confirmedSubs.map((s) => (
                 <div key={s.id} className="row between small" style={{ padding: '5px 0' }}>
                   <span>{s.name} <Badge>{s.frequency}</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(s.amount)}</span>
+                </div>
+              ))}
+            </>
+          )}
+        </Card>
+
+        <Card title="Recurring insurance payments">
+          {policies.length === 0 ? (
+            <p className="muted small">No insurance tracked yet. Check the Insurance page.</p>
+          ) : (
+            <>
+              <div className="row between mb"><span className="muted small">Due this month</span><b>{formatPeso(Math.round(insuranceDue))}</b></div>
+              <div className="row between"><span className="muted small">Per year</span><b>{formatPeso(Math.round(insuranceAnnual))}</b></div>
+              <div className="divider" />
+              {policies.map((p) => (
+                <div key={p.id} className="row between small" style={{ padding: '5px 0' }}>
+                  <span>{p.name} <Badge>{freqLabel(p.frequency)}</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(p.premiumAmount)}</span>
+                </div>
+              ))}
+            </>
+          )}
+        </Card>
+
+        <Card title="Recurring loan & card payments">
+          {activeLoans.length === 0 && owingCards.length === 0 ? (
+            <p className="muted small">No loans or credit-card balances right now. Check the Loans &amp; Cards page.</p>
+          ) : (
+            <>
+              <div className="row between mb"><span className="muted small">Due this month</span><b>{formatPeso(Math.round(debtDue))}</b></div>
+              <div className="divider" />
+              {activeLoans.map((l) => (
+                <div key={`loan-${l.id}`} className="row between small" style={{ padding: '5px 0' }}>
+                  <span>{l.name} <Badge>monthly</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(l.monthlyDue)}</span>
+                </div>
+              ))}
+              {owingCards.map((c) => (
+                <div key={`card-${c.id}`} className="row between small" style={{ padding: '5px 0' }}>
+                  <span>{c.name} <Badge>credit card</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(c.owed)}</span>
                 </div>
               ))}
             </>
