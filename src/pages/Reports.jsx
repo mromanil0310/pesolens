@@ -19,8 +19,8 @@ import { formatMonth, currentMonthKey, todayISO } from '../lib/format.js'
 import { exportRowsCSV, exportReportExcel } from '../lib/exportData.js'
 import { Card, Button, Field, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
 import { summarizeTrend } from '../lib/chartSummary.js'
+import { tipStyle, CHART_TEXT } from '../lib/chartStyle.js'
 
-const tipStyle = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: 'var(--shadow-sm)', color: 'var(--ink)', fontSize: 13 }
 
 export default function Reports() {
   const accounts = useAccounts()
@@ -134,8 +134,8 @@ export default function Reports() {
           <ResponsiveContainer>
             <LineChart data={trend} margin={{ top: 8, right: 10, left: -4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-              <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={11} stroke="var(--muted)" />
-              <YAxis tickFormatter={formatPesoCompact} fontSize={11} stroke="var(--muted)" width={54} />
+              <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={CHART_TEXT} stroke="var(--muted)" />
+              <YAxis tickFormatter={formatPesoCompact} fontSize={CHART_TEXT} stroke="var(--muted)" width={54} />
               <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} contentStyle={tipStyle} labelStyle={{ color: 'var(--ink)' }} itemStyle={{ color: 'var(--ink)' }} />
               <Line type="monotone" dataKey="income" name="Money In" stroke={palette.moneyIn} strokeWidth={2} dot={false} />
               <Line type="monotone" dataKey="expenses" name="Money Out" stroke={palette.moneyOut} strokeWidth={2} dot={false} />
@@ -149,7 +149,7 @@ export default function Reports() {
         <Card title="Spending by category">
           {byCat.length === 0 ? <EmptyState title="No spending in this range" /> : byCat.map((c) => (
             <div key={c.category} style={{ padding: '7px 0' }}>
-              <div className="row between small"><span className="row" style={{ gap: 8 }}><CatDot color={categoryColor(c.category)} />{c.category}</span><span style={{ fontWeight: 600 }}>{formatPeso(c.amount)}</span></div>
+              <div className="row between small"><span className="row" style={{ gap: 8 }}><CatDot color={categoryColor(c.category)} />{c.category}</span><span className="strong">{formatPeso(c.amount)}</span></div>
               <div className="progress" style={{ marginTop: 5 }}><span style={{ width: `${(c.amount / maxCat) * 100}%`, background: categoryHex(c.category) }} /></div>
             </div>
           ))}
@@ -159,14 +159,14 @@ export default function Reports() {
           <Card title="Spending by account">
             {byAcct.length === 0 ? <p className="muted small">No spending in this range.</p> : byAcct.map((a) => (
               <div key={a.accountId} className="row between" style={{ padding: '6px 0' }}>
-                <span className="small">{a.name}</span><span className="small" style={{ fontWeight: 600 }}>{formatPeso(a.amount)}</span>
+                <span className="small">{a.name}</span><span className="small strong">{formatPeso(a.amount)}</span>
               </div>
             ))}
           </Card>
           <Card title="Income sources">
             {byIncome.length === 0 ? <p className="muted small">No income in this range.</p> : byIncome.map((c) => (
               <div key={c.category} className="row between" style={{ padding: '6px 0' }}>
-                <span className="small">{c.category}</span><span className="small" style={{ fontWeight: 600, color: 'var(--good)' }}>{formatPeso(c.amount)}</span>
+                <span className="small">{c.category}</span><span className="small strong" style={{ color: 'var(--good)' }}>{formatPeso(c.amount)}</span>
               </div>
             ))}
           </Card>
@@ -184,7 +184,7 @@ export default function Reports() {
               <div className="divider" />
               {confirmedSubs.map((s) => (
                 <div key={s.id} className="row between small" style={{ padding: '5px 0' }}>
-                  <span>{s.name} <Badge>{s.frequency}</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(s.amount)}</span>
+                  <span>{s.name} <Badge>{s.frequency}</Badge></span><span className="strong">{formatPeso(s.amount)}</span>
                 </div>
               ))}
             </>
@@ -201,7 +201,7 @@ export default function Reports() {
               <div className="divider" />
               {policies.map((p) => (
                 <div key={p.id} className="row between small" style={{ padding: '5px 0' }}>
-                  <span>{p.name} <Badge>{freqLabel(p.frequency)}</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(p.premiumAmount)}</span>
+                  <span>{p.name} <Badge>{freqLabel(p.frequency)}</Badge></span><span className="strong">{formatPeso(p.premiumAmount)}</span>
                 </div>
               ))}
             </>
@@ -218,12 +218,12 @@ export default function Reports() {
               <div className="divider" />
               {activeLoans.map((l) => (
                 <div key={`loan-${l.id}`} className="row between small" style={{ padding: '5px 0' }}>
-                  <span>{l.name} <Badge>monthly</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(l.monthlyDue)}</span>
+                  <span>{l.name} <Badge>monthly</Badge></span><span className="strong">{formatPeso(l.monthlyDue)}</span>
                 </div>
               ))}
               {owingCards.map((c) => (
                 <div key={`card-${c.id}`} className="row between small" style={{ padding: '5px 0' }}>
-                  <span>{c.name} <Badge>credit card</Badge></span><span style={{ fontWeight: 600 }}>{formatPeso(c.owed)}</span>
+                  <span>{c.name} <Badge>credit card</Badge></span><span className="strong">{formatPeso(c.owed)}</span>
                 </div>
               ))}
             </>

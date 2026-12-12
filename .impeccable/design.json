@@ -212,7 +212,7 @@
       "refersTo": "button-primary",
       "description": "The one main action on a view.",
       "html": "<button class=\"ds-btn-primary\">Save</button>",
-      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:10px;border:1px solid transparent;background:#16a394;color:#042b27;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;cursor:pointer;transition:background .12s,border-color .12s}.ds-btn-primary:hover{background:#0b766b;color:#fff}.ds-btn-primary:focus-visible{outline:2px solid #2bb3a3;outline-offset:2px}"
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:10px;border:1px solid transparent;background:#16a394;color:#042b27;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;cursor:pointer;transition:background .12s,border-color .12s}.ds-btn-primary:hover{background:#0b766b;color:#fff}.ds-btn-primary:focus-visible{outline:2px solid #2bb3a3;outline-offset:2px}"
     },
     {
       "name": "Ghost Button",
@@ -220,7 +220,7 @@
       "refersTo": "button-ghost",
       "description": "Quiet secondary action with a hairline border.",
       "html": "<button class=\"ds-btn-ghost\">Cancel</button>",
-      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:10px;border:1px solid #d3dce6;background:transparent;color:#1a2633;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;cursor:pointer;transition:background .12s}.ds-btn-ghost:hover{background:#eceff4}.ds-btn-ghost:focus-visible{outline:2px solid #2bb3a3;outline-offset:2px}"
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:10px;border:1px solid #d3dce6;background:transparent;color:#1a2633;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;cursor:pointer;transition:background .12s}.ds-btn-ghost:hover{background:#eceff4}.ds-btn-ghost:focus-visible{outline:2px solid #2bb3a3;outline-offset:2px}"
     },
     {
       "name": "Category Chip",
@@ -236,7 +236,7 @@
       "refersTo": "card",
       "description": "Soft 16px surface with a hairline and a whisper shadow.",
       "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Where your money went</div><div class=\"ds-card-value\">₱42,882.00</div></div>",
-      "css": ".ds-card{background:#fff;border:1px solid #e5eaf0;border-radius:16px;box-shadow:0 1px 2px rgba(15,43,70,.07),0 2px 8px rgba(15,43,70,.07);padding:18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-card-title{font-size:14px;font-weight:650;color:#0f2b46;margin-bottom:10px}.ds-card-value{font-size:24px;font-weight:700;letter-spacing:-.02em;color:#0f2b46;font-variant-numeric:tabular-nums}"
+      "css": ".ds-card{background:#fff;border:1px solid #e5eaf0;border-radius:16px;box-shadow:0 1px 2px rgba(15,43,70,.07),0 2px 8px rgba(15,43,70,.07);padding:18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-card-title{font-size:14px;font-weight:600;color:#0f2b46;margin-bottom:10px}.ds-card-value{font-size:20px;font-weight:700;letter-spacing:-.02em;color:#0f2b46;font-variant-numeric:tabular-nums}"
     },
     {
       "name": "Text Field",
@@ -244,7 +244,7 @@
       "refersTo": "input",
       "description": "Labeled field with a teal focus ring.",
       "html": "<label class=\"ds-field\"><span>Where? (optional)</span><input class=\"ds-input\" placeholder=\"e.g. Jollibee, Grab, SM\"></label>",
-      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-field span{font-size:13px;font-weight:600;color:#43556a}.ds-input{font:14.5px inherit;color:#1a2633;padding:10px 12px;border:1px solid #d3dce6;border-radius:10px;background:#fff;width:100%}.ds-input::placeholder{color:#748899}.ds-input:focus{outline:2px solid #2bb3a3;outline-offset:-1px;border-color:#2bb3a3}"
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-field span{font-size:14px;font-weight:600;color:#43556a}.ds-input{font:16px inherit;color:#1a2633;padding:10px 12px;border:1px solid #d3dce6;border-radius:10px;background:#fff;width:100%}.ds-input::placeholder{color:#748899}.ds-input:focus{outline:2px solid #2bb3a3;outline-offset:-1px;border-color:#2bb3a3}"
     },
     {
       "name": "Status Badge",
@@ -252,7 +252,7 @@
       "refersTo": "badge",
       "description": "Pill for paid, due and review states.",
       "html": "<span class=\"ds-badge ds-badge-good\">Paid</span> <span class=\"ds-badge ds-badge-warn\">Needs review</span>",
-      "css": ".ds-badge{display:inline-flex;align-items:center;gap:5px;font:600 11.5px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:3px 9px;border-radius:999px;background:#eceff4;color:#43556a}.ds-badge-good{background:#e5f4ec;color:#0f7a4e}.ds-badge-warn{background:#fcebdd;color:#b23f0a}"
+      "css": ".ds-badge{display:inline-flex;align-items:center;gap:5px;font:600 12px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:3px 9px;border-radius:999px;background:#eceff4;color:#43556a}.ds-badge-good{background:#e5f4ec;color:#0f7a4e}.ds-badge-warn{background:#fcebdd;color:#b23f0a}"
     },
     {
       "name": "Backup Reminder Banner",
@@ -268,7 +268,7 @@
       "refersTo": "nav",
       "description": "Desktop navy sidebar item; active is a solid teal pill.",
       "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-a\">Dashboard</a><a class=\"ds-nav-a ds-nav-on\">Transactions</a></nav>",
-      "css": ".ds-nav{background:#0f2b46;padding:14px;border-radius:12px;display:flex;flex-direction:column;gap:2px;width:220px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-nav-a{display:flex;align-items:center;padding:11px 12px;border-radius:10px;color:#c3d2e2;font:500 14.5px inherit}.ds-nav-a:hover{background:rgba(255,255,255,.07);color:#fff}.ds-nav-on{background:#16a394;color:#042b27;font-weight:650}"
+      "css": ".ds-nav{background:#0f2b46;padding:14px;border-radius:12px;display:flex;flex-direction:column;gap:2px;width:220px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-nav-a{display:flex;align-items:center;padding:11px 12px;border-radius:10px;color:#c3d2e2;font:500 14px inherit}.ds-nav-a:hover{background:rgba(255,255,255,.07);color:#fff}.ds-nav-on{background:#16a394;color:#042b27;font-weight:600}"
     }
   ],
   "narrative": {

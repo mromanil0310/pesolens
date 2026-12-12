@@ -84,7 +84,7 @@ export default function SendToComputer({ embedded = false }) {
           {files.map((f) => (
             <div key={f.batchId} className="entry-row">
               <div>
-                <div style={{ fontWeight: 600 }}>{f.name}</div>
+                <div className="row-title">{f.name}</div>
                 <div className="small muted">
                   {f.recordCount} record{f.recordCount === 1 ? '' : 's'}{f.imageCount ? ` · ${f.imageCount} picture${f.imageCount === 1 ? '' : 's'}` : ''} · {fileSize(f.blob.size)}
                   {f.blob.size > LARGE_FILE ? ' · large file, a cable or USB drive works best' : ''}
@@ -112,7 +112,7 @@ export default function SendToComputer({ embedded = false }) {
                 <label key={t.id} className="entry-row pick">
                   <input type="checkbox" checked={!excluded.has(t.id)} onChange={() => toggle(t.id)} />
                   <div>
-                    <div style={{ fontWeight: 600 }}>{t.description || t.category}</div>
+                    <div className="row-title">{t.description || t.category}</div>
                     <div className="small muted">{formatDate(t.date)} · {accountName(t.accountId)}</div>
                   </div>
                   <span className="nowrap">{formatPeso(t.amount)}</span>

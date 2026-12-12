@@ -65,7 +65,7 @@ export default function Today() {
         ) : summary.entries.map((t) => (
           <div key={t.id} className="entry-row">
             <div>
-              <div style={{ fontWeight: 600 }}>{t.description}</div>
+              <div className="row-title">{t.description}</div>
               <div className="small muted">
                 {t.type === 'transfer' ? 'Transfer' : t.category} · {accountName.get(t.accountId) || 'Unknown account'}
                 {t.exportedAt ? <> · <Badge>Sent</Badge></> : null}

@@ -131,7 +131,7 @@ export default function ImportFromPhone() {
                 <label key={t.uid} className="entry-row pick">
                   <input type="checkbox" disabled={t.alreadyHere} checked={!t.alreadyHere && !skipped.has(t.uid)} onChange={() => toggle(t.uid)} />
                   <div>
-                    <div style={{ fontWeight: 600 }}>{t.description || t.category}</div>
+                    <div className="row-title">{t.description || t.category}</div>
                     <div className="small muted">
                       {formatDate(t.date)} · {t.category}
                       {t.alreadyHere && <> <Badge>already here</Badge></>}

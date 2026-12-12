@@ -96,12 +96,12 @@ export default function Loans() {
             {rows.map((r) => (
               <Card key={r.id}>
                 <div className="row between">
-                  <span style={{ fontWeight: 650 }}>{r.name}</span>
+                  <span className="row-title">{r.name}</span>
                   <button className="icon-btn" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
                 </div>
                 {r.lender && <div className="small muted mt-sm">{r.lender}</div>}
                 <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: needsAttention(r) ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(r.remaining)}</span>
+                  <span className="value sm" style={{ color: needsAttention(r) ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(r.remaining)}</span>
                   <span className="small muted">remaining · {formatPeso(r.monthlyDue)}/mo</span>
                 </div>
                 <div className="small muted mt-sm">{r.monthsPaid} month{r.monthsPaid === 1 ? '' : 's'} paid{r.monthsLeft ? ` · ${r.monthsLeft} to go` : ''}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</div>
@@ -152,12 +152,12 @@ export default function Loans() {
             {cardRows.map((c) => (
               <Card key={c.id}>
                 <div className="row between">
-                  <span style={{ fontWeight: 650 }}>{c.name}</span>
+                  <span className="row-title">{c.name}</span>
                   <button className="icon-btn" onClick={() => setEditingCard(c)} aria-label="Edit"><Pencil size={16} /></button>
                 </div>
                 {c.institution && <div className="small muted mt-sm">{c.institution}</div>}
                 <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: (c.status === 'due' || c.status === 'overdue') ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(Math.max(0, c.balance))}</span>
+                  <span className="value sm" style={{ color: (c.status === 'due' || c.status === 'overdue') ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(Math.max(0, c.balance))}</span>
                   <span className="small muted">owed</span>
                 </div>
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>

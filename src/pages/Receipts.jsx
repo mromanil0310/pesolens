@@ -134,7 +134,7 @@ export default function Receipts({ desktop = false, embedded = false }) {
           <div key={r.id} className="entry-row">
             <Thumb blob={r.image} name={r.name} />
             <div>
-              <div style={{ fontWeight: 600 }}>{r.draft?.merchant || r.name}</div>
+              <div className="row-title">{r.draft?.merchant || r.name}</div>
               <div className="small muted">
                 <Badge tone={STATUS[r.status][1]}>{STATUS[r.status][0]}</Badge>
                 {r.draft?.amount ? ` ${formatPeso(r.draft.amount)}` : ''}
@@ -175,7 +175,7 @@ export default function Receipts({ desktop = false, embedded = false }) {
               <div key={r.id} className="entry-row">
                 <Thumb blob={r.image} name={r.name} />
                 <div>
-                  <div style={{ fontWeight: 600 }}>{t ? t.description : 'Entry deleted'}</div>
+                  <div className="row-title">{t ? t.description : 'Entry deleted'}</div>
                   <div className="small muted">{t ? `${formatDate(t.date)} · ${formatPeso(t.amount)}` : r.name}</div>
                 </div>
                 <Button size="sm" variant="ghost" onClick={() => setViewing(r)}>View</Button>

@@ -67,7 +67,7 @@ export default function Insurance() {
                 <div className="row between">
                   <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <Badge tone={TYPE_TONE[r.type] ?? ''}>{typeLabel(r.type)}</Badge>
-                    <span style={{ fontWeight: 650 }}>{r.name}</span>
+                    <span className="row-title">{r.name}</span>
                   </div>
                   <button className="icon-btn" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
                 </div>
@@ -77,7 +77,7 @@ export default function Insurance() {
                   </div>
                 )}
                 <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ fontSize: 19, fontWeight: 700, color: r.due ? (r.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(r.due?.amount ?? r.premiumAmount)}</span>
+                  <span className="value sm" style={{ color: r.due ? (r.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(r.due?.amount ?? r.premiumAmount)}</span>
                   <span className="small muted">{freqLabel(r.frequency)}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</span>
                 </div>
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>

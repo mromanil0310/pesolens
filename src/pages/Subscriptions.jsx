@@ -70,7 +70,7 @@ export default function Subscriptions() {
           {suggestions.map((s) => (
             <div key={`${s.merchantKey}-${s.amount}`} className="suggest-row">
               <div>
-                <div style={{ fontWeight: 600 }}>{s.name}</div>
+                <div className="row-title">{s.name}</div>
                 <div className="small muted">{formatPeso(s.amount)} · {FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency} · seen {s.count}× · ~{formatPeso(annualizedCost(s.amount, s.frequency))}/yr</div>
               </div>
               <div className="suggest-actions">
@@ -113,7 +113,7 @@ export default function Subscriptions() {
               <tbody>
                 {rows.map((s) => (
                   <tr key={s.id}>
-                    <td style={{ fontWeight: 550 }}>{s.name}{s.isSample ? ' ' : ''}{s.isSample ? <Badge>Sample</Badge> : null}</td>
+                    <td className="row-title">{s.name}{s.isSample ? ' ' : ''}{s.isSample ? <Badge>Sample</Badge> : null}</td>
                     <td className="amt" style={{ color: s.due ? (s.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(s.amount)}</td>
                     <td><Badge>{FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency}</Badge></td>
                     <td className="small nowrap">

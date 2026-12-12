@@ -68,7 +68,7 @@ export default function Budgets() {
               return (
                 <Card key={r.id}>
                   <div className="row between">
-                    <span className="row" style={{ gap: 8, fontWeight: 650 }}>
+                    <span className="row row-title" style={{ gap: 8 }}>
                       <CatDot color={categoryColor(r.category)} />{r.category}
                       {isLockedBudgetCategory(r.category) && <Badge tone="navy"><Lock size={11} style={{ verticalAlign: -1 }} /> Fixed</Badge>}
                     </span>
@@ -77,12 +77,12 @@ export default function Budgets() {
                     </div>
                   </div>
                   <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                    <span className="value sm" style={{ fontSize: 19, fontWeight: 700 }}>{formatPeso(r.spent)}</span>
+                    <span className="value sm">{formatPeso(r.spent)}</span>
                     <span className="small muted">of {formatPeso(r.limit)}</span>
                   </div>
                   <div className="mt-sm"><Progress value={r.spent} max={r.limit} /></div>
                   <div className="row between mt-sm small">
-                    <span className={over ? '' : 'muted'} style={{ color: over ? 'var(--danger)' : near ? 'var(--warn)' : undefined, fontWeight: over || near ? 600 : 400 }}>
+                    <span className={`${over ? '' : 'muted'} ${over || near ? 'strong' : ''}`} style={{ color: over ? 'var(--danger)' : near ? 'var(--warn)' : undefined }}>
                       {over ? <><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Over by {formatPeso(r.spent - r.limit)}</>
                         : near ? `${r.pct}% used — getting close`
                         : <><CheckCircle2 size={13} style={{ verticalAlign: -2, color: 'var(--good)' }} /> {formatPeso(r.remaining)} left</>}

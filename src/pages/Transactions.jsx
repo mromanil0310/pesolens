@@ -230,7 +230,7 @@ export default function Transactions() {
                         <td><input type="checkbox" className="sel-box" checked={selected.has(t.id)} onChange={() => toggleRow(t.id)} aria-label={`Select ${t.description}`} /></td>
                         <td className="nowrap muted small">{formatDate(t.date)}</td>
                         <td>
-                          <div style={{ fontWeight: 550 }}>{t.description}</div>
+                          <div className="row-title">{t.description}</div>
                           {t.notes && <div className="small muted">{t.notes}</div>}
                           {!t.reviewed && t.category === 'Uncategorized' && <Badge tone="warn">Needs review</Badge>}
                         </td>

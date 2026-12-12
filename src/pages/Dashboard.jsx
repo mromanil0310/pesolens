@@ -22,10 +22,9 @@ import {
   categoriesWithOther, balanceAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
 } from '../lib/dashboardFigures.js'
 import { transactionsLink } from '../lib/txnFilters.js'
+import { tipStyle, CHART_TEXT } from '../lib/chartStyle.js'
 import { categoryColor } from '../state/store.jsx'
 import OnboardingTour from '../components/Onboarding.jsx'
-
-const tipStyle = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: 'var(--shadow-sm)', color: 'var(--ink)', fontSize: 13 }
 
 export default function Dashboard() {
   const accounts = useAccounts()
@@ -156,7 +155,7 @@ export default function Dashboard() {
                             </Link>
                           )}
                         </span>
-                        <span className="small nowrap" style={{ fontWeight: 600 }}>{formatPeso(d.amount)}</span>
+                        <span className="small nowrap strong">{formatPeso(d.amount)}</span>
                         <div className="share"><span style={{ width: `${expenses > 0 ? Math.min(100, (d.amount / expenses) * 100) : 0}%`, background: d.isOther ? palette.neutral : categoryHex(d.category) }} /></div>
                       </div>
                     ))}
@@ -171,10 +170,10 @@ export default function Dashboard() {
                 <ResponsiveContainer>
                   <BarChart data={trend} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-                    <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={11} stroke="var(--muted)" />
-                    <YAxis tickFormatter={(v) => formatPesoCompact(v)} fontSize={11} stroke="var(--muted)" width={54} />
+                    <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={CHART_TEXT} stroke="var(--muted)" />
+                    <YAxis tickFormatter={(v) => formatPesoCompact(v)} fontSize={CHART_TEXT} stroke="var(--muted)" width={54} />
                     <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} contentStyle={tipStyle} labelStyle={{ color: 'var(--ink)' }} itemStyle={{ color: 'var(--ink)' }} cursor={{ fill: 'var(--surface-2)' }} />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Legend wrapperStyle={{ fontSize: CHART_TEXT }} />
                     <Bar dataKey="income" name="Money In" fill={palette.moneyIn} radius={[3, 3, 0, 0]} />
                     <Bar dataKey="expenses" name="Money Out" fill={palette.moneyOut} radius={[3, 3, 0, 0]} />
                   </BarChart>
@@ -191,7 +190,7 @@ export default function Dashboard() {
               {recent.map((t) => (
                 <div key={t.id} className="tx-row">
                   <div>
-                    <div style={{ fontWeight: 550, fontSize: 14 }}>{t.description}</div>
+                    <div className="row-title t-ui">{t.description}</div>
                     <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? 'Transfer' : t.category}</div>
                   </div>
                   <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>

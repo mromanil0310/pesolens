@@ -42,17 +42,17 @@ typography:
   title:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "14px"
-    fontWeight: 650
+    fontWeight: 600
     lineHeight: 1.4
     letterSpacing: "-0.01em"
   body:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "15px"
+    fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.5
   label:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "12.5px"
+    fontSize: "12px"
     fontWeight: 600
     lineHeight: 1.4
 rounded:
@@ -71,7 +71,7 @@ components:
     textColor: "{colors.on-teal}"
     typography: "{typography.title}"
     rounded: "{rounded.sm}"
-    padding: "10px 16px"
+    padding: "8px 16px"
   button-primary-hover:
     backgroundColor: "{colors.lens-teal-deep}"
     textColor: "{colors.surface}"
@@ -79,17 +79,17 @@ components:
     backgroundColor: "{colors.surface-sunken}"
     textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
-    padding: "10px 16px"
+    padding: "8px 16px"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
-    padding: "10px 16px"
+    padding: "8px 16px"
   chip:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.pill}"
-    padding: "7px 12px"
+    padding: "4px 12px"
   chip-active:
     backgroundColor: "{colors.ledger-navy-mid}"
     textColor: "{colors.surface}"
@@ -196,13 +196,19 @@ One family throughout; hierarchy comes from size, weight and tracking.
 figures so columns of pesos line up.
 
 ### Hierarchy
-- **Display** (700, 34px, 1.1, -0.03em): the lead net figure in the dashboard summary strip.
-- **Headline** (700, 26px desktop / 20px phone, -0.02em): page titles.
-- **Value** (700, 24px, -0.02em, tabular): stat and summary figures; 30px for the big Quick Add
-  amount field on the phone.
-- **Title** (650, 14px): card titles. Buttons use 14px at 600.
-- **Body** (400, 15px, 1.5): running text; fields at 14.5px. Keep lines under about 70ch.
-- **Label** (500–600, 12.5px): small muted captions above figures; badges at 11.5px / 600.
+Six sizes and no others: **12 · 14 · 16 · 20 · 26 · 34px**. Each is a named token
+(`--fs-caption`, `--fs-ui`, `--fs-body`, `--fs-value`, `--fs-headline`, `--fs-display`) in
+`global.css`; pages and components never set a size of their own, and `typeScale.test.js` fails
+the build if one does. Four weights only: 400, 500, 600, 700.
+- **Display** (700, 34px, 1.1, -0.03em): the lead net figure in the dashboard summary strip, and
+  the big Quick Add amount field on the phone.
+- **Headline** (600, 26px desktop / 20px phone, -0.01em): page titles.
+- **Value** (700, 20px, -0.02em, tabular): stat and summary figures, modal titles.
+- **Title / UI** (600, 14px): card titles, buttons, chips, table cells, nav items, banners.
+- **Body** (400, 16px, 1.5): running text and every form field (16px also stops iOS Safari
+  zooming the page when a field is tapped). Keep lines under about 70ch.
+- **Caption** (500–600, 12px): small muted labels above figures, hints, table heads, badges, tab
+  labels and chart ticks. Nothing in the app is smaller than 12px.
 
 ### Named Rules
 **The Numbers-First Rule.** Money is the largest, heaviest text on a card; its label is small
@@ -243,7 +249,8 @@ Lucide line icons at consistent sizes, inline with labels.
 
 ### Buttons
 Calm and confident, never loud.
-- **Shape:** 10px radius, 10px × 16px padding, 14px / 600 text; a small size at 7px × 11px.
+- **Shape:** 10px radius, 14px / 600 text, one height for every button (40px; 44px on touch
+  screens); a small size at 32px (40px on touch screens).
 - **Primary:** Lens Teal fill with deep green-black text (#042b27). Hover darkens to Lens Teal
   Deep with white text. One per view where possible.
 - **Default:** Surface Sunken fill, Ink text; hover steps to Hairline.
@@ -255,35 +262,36 @@ Calm and confident, never loud.
 ### Chips
 Pill-shaped choosers (categories, amounts, device and range filters). Unselected: Surface fill,
 Hairline Strong border. Selected: Ledger Navy Mid fill, white text. Always paired with
-`aria-pressed`. On the phone they wrap into a grid of generous touch targets.
+`aria-pressed`. 14px text, 32px tall (40px on touch screens). On the phone they wrap into a grid
+of generous touch targets.
 
 ### Cards / Containers
 - **Corner Style:** 16px. **Background:** Surface. **Border:** 1px Hairline.
 - **Shadow:** the whisper shadow. **Padding:** 18px, or 22px for large cards.
-- Card titles are 14px / 650 in the heading color. The dashboard summary is one wide card made
+- Card titles are 14px / 600 in the heading color. The dashboard summary is one wide card made
   of cells divided by 1px hairlines, with the net figure leading.
 
 ### Inputs / Fields
 - **Style:** Field background (white in light, a darker well in dark), 1px Hairline Strong
-  border, 10px radius, 10px × 12px padding.
+  border, 10px radius, 16px text, same height as a button (40px; 44px on touch screens).
 - **Focus:** 2px Lens Teal Bright outline pulled inward and a teal border.
-- Labels sit above at 13px / 600 in Ink Soft; hints below at 12px in Muted. Placeholder is Ink
-  Faint. The phone's amount field is centered at 30px / 700.
+- Labels sit above at 14px / 600 in Ink Soft; hints below at 12px in Muted. Placeholder is Ink
+  Faint. The phone's amount field is centered at 34px / 700.
 
 ### Badges and banners
-- **Badges:** pill, 11.5px / 600; tones are neutral, teal, navy, good, warn.
+- **Badges:** pill, 12px / 600; tones are neutral, teal, navy, good, warn.
 - **Banners:** 10px radius, 14px padding, icon at the start. Info (Navy-tint), sample (teal),
   warn (Due Orange Wash). The backup reminder is a warn banner with actions inline.
 
 ### Navigation
-- **Sidebar (desktop):** Ledger Navy ground, 14.5px items at 11px × 12px padding with 10px radius;
+- **Sidebar (desktop):** Ledger Navy ground, 14px items at 11px × 12px padding with 10px radius;
   hover is a faint white wash; the active item is a solid Lens Teal pill with dark text.
-- **Bottom bar (phone):** Surface with a hairline top border; icon over a 10.5px label; the
+- **Bottom bar (phone):** Surface with a hairline top border; icon over a 12px label; the
   active tab turns accent-teal.
 
 ### Summary strip (signature)
 The dashboard's lead card: a four-cell strip, net on the left at 34px, then money in, money out
-and available balance at 24px, separated by hairlines. On a phone it stacks to two columns with
+and available balance at 20px, separated by hairlines. On a phone it stacks to two columns with
 the net and the last cell spanning the row.
 
 ## Do's and Don'ts

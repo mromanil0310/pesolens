@@ -131,7 +131,7 @@ export default function Settings() {
         <p className="small muted" style={{ margin: '-6px 0 0' }}>Encrypts your backup with AES-256. Without it, the backup is plain readable JSON.</p>
         <div className="divider" />
         <div className="row between wrap" style={{ gap: 10 }}>
-          <div><div style={{ fontWeight: 600 }}>Restore from a backup</div><p className="small muted" style={{ margin: '3px 0 0' }}>This replaces your current data. We verify the file first.</p></div>
+          <div><div className="row-title">Restore from a backup</div><p className="small muted" style={{ margin: '3px 0 0' }}>This replaces your current data. We verify the file first.</p></div>
           <input ref={restoreRef} type="file" accept=".json,.pesobak,application/json,application/octet-stream" style={{ display: 'none' }} onChange={(e) => onRestoreFile(e.target.files[0])} />
           <Button variant="ghost" onClick={() => restoreRef.current?.click()}><Upload size={16} /> Choose backup file</Button>
         </div>
@@ -208,7 +208,7 @@ export default function Settings() {
 
       {/* Privacy */}
       <Card title={<span className="row" style={{ gap: 7 }}><Shield size={16} color="var(--accent-text)" /> Your privacy</span>} className="mb">
-        <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--ink-soft)', fontSize: 14, lineHeight: 1.7 }}>
+        <ul className="bullets">
           <li>All your data is stored <b>only in this browser</b>, using IndexedDB on your device.</li>
           <li>There is <b>no account, no cloud sync, no server</b>. Nothing you import is uploaded anywhere.</li>
           <li>Statement files are read in your browser and never transmitted.</li>
