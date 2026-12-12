@@ -9,7 +9,6 @@ import {
 } from 'lucide-react'
 import { useChartPalette } from '../state/useTheme.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
-import { accountBalance, isLiability } from '../db/db.js'
 import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, inMonth, spendingByCategory,
   monthlyTrend, availableMonths, buildInsights,
@@ -19,6 +18,10 @@ import { formatPeso, formatPesoCompact } from '../lib/money.js'
 import { formatDate, currentMonthKey, formatMonth, addMonths } from '../lib/format.js'
 import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
 import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
+import {
+  categoriesWithOther, balanceAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
+} from '../lib/dashboardFigures.js'
+import { transactionsLink } from '../lib/txnFilters.js'
 import { categoryColor } from '../state/store.jsx'
 import OnboardingTour from '../components/Onboarding.jsx'
 
@@ -42,15 +45,6 @@ export default function Dashboard() {
   const activeMonth = month || months[0] || currentMonthKey()
   const prevMonth = addMonths(activeMonth, -1)
 
-  const txnsByAccount = useMemo(() => {
-    const map = new Map()
-    for (const t of txns || []) {
-      if (!map.has(t.accountId)) map.set(t.accountId, [])
-      map.get(t.accountId).push(t)
-    }
-    return map
-  }, [txns])
-
   if (accounts === null || txns === null) return <Spinner />
 
   const hasData = txns.length > 0
@@ -63,14 +57,16 @@ export default function Dashboard() {
   const rate = savingsRate(monthTx)
   const prevExpenses = totalExpenses(prevTx)
 
-  const available = accounts
-    .filter((a) => !isLiability(a.type))
-    .reduce((s, a) => s + accountBalance(a, txnsByAccount.get(a.id) || []), 0)
+  // Money you hold at the end of the month being viewed (not always "today").
+  const available = balanceAsOf(accounts, txns, activeMonth)
+  const isCurrentMonth = activeMonth === currentMonthKey()
 
-  const byCategory = spendingByCategory(monthTx).slice(0, 8)
+  // Every peso of Money Out is accounted for: the smallest categories fold into one "Other" row.
+  const byCategory = categoriesWithOther(spendingByCategory(monthTx), 8)
+  const uncategorized = uncategorizedSpending(monthTx)
   const trend = monthlyTrend(txns, activeMonth, 6)
   const insights = buildInsights(txns, activeMonth, prevMonth, subs || [], { policies: policies || [], loans: loans || [], accounts, txns, month: activeMonth })
-  const recent = txns.slice(0, 6)
+  const recent = monthActivity(txns, activeMonth, 6)
   const transferCount = findTransferCandidates(txns, { dayTolerance: 2 }).length
 
   const expenseDelta = prevExpenses > 0 ? Math.round(((expenses - prevExpenses) / prevExpenses) * 100) : null
@@ -122,6 +118,7 @@ export default function Dashboard() {
             <div>
               <span className="label"><span className="metric-icon"><PiggyBank size={15} /></span> Available balance</span>
               <span className="value">{formatPeso(available)}</span>
+              {!isCurrentMonth && <span className="note">As of {formatDate(monthEndISO(activeMonth))}</span>}
             </div>
           </div>
 
@@ -132,22 +129,35 @@ export default function Dashboard() {
                 <EmptyState title="No spending this month" />
               ) : (
                 <div className="row" style={{ gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <ChartFrame label="Spending by category" summary={summarizeCategories(byCategory)} style={{ width: 170, height: 170, flex: 'none' }}>
+                  <ChartFrame label="Spending by category" summary={summarizeCategories(byCategory)} style={{ width: 170, height: 170, flex: 'none', position: 'relative' }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie data={byCategory} dataKey="amount" nameKey="category" cx="50%" cy="50%" innerRadius={48} outerRadius={80} paddingAngle={2}>
-                          {byCategory.map((d) => <Cell key={d.category} fill={categoryHex(d.category)} />)}
+                          {byCategory.map((d) => <Cell key={d.category} fill={d.isOther ? palette.neutral : categoryHex(d.category)} />)}
                         </Pie>
                         <Tooltip formatter={(v) => formatPeso(v)} contentStyle={tipStyle} itemStyle={{ color: 'var(--ink)' }} />
                       </PieChart>
                     </ResponsiveContainer>
+                    <div className="donut-total" aria-hidden="true">
+                      <span className="small muted">Money Out</span>
+                      <b>{formatPeso(expenses, { decimals: 0 })}</b>
+                    </div>
                   </ChartFrame>
                   <div style={{ flex: 1, minWidth: 180 }}>
                     {byCategory.map((d) => (
                       <div key={d.category} className="cat-row">
-                        <span className="row small" style={{ gap: 8 }}><CatDot color={categoryColor(d.category)} />{d.category}</span>
+                        <span className="row small wrap" style={{ gap: '2px 8px' }}>
+                          <CatDot color={d.isOther ? palette.neutral : categoryColor(d.category)} />{d.category}
+                          {d.isOther && <span className="muted">({d.count} more)</span>}
+                          {d.category === 'Uncategorized' && uncategorized.count > 0 && (
+                            <Link className="link-btn" to={categorizeLink(activeMonth)}
+                              aria-label={`Categorize ${uncategorized.count} uncategorized ${uncategorized.count === 1 ? 'transaction' : 'transactions'} in ${formatMonth(activeMonth)}`}>
+                              Categorize {uncategorized.count}
+                            </Link>
+                          )}
+                        </span>
                         <span className="small nowrap" style={{ fontWeight: 600 }}>{formatPeso(d.amount)}</span>
-                        <div className="share"><span style={{ width: `${expenses > 0 ? Math.min(100, (d.amount / expenses) * 100) : 0}%`, background: categoryHex(d.category) }} /></div>
+                        <div className="share"><span style={{ width: `${expenses > 0 ? Math.min(100, (d.amount / expenses) * 100) : 0}%`, background: d.isOther ? palette.neutral : categoryHex(d.category) }} /></div>
                       </div>
                     ))}
                   </div>
@@ -175,7 +185,9 @@ export default function Dashboard() {
 
           <div className="grid cols-2">
             {/* Recent transactions */}
-            <Card title="Recent activity" action={<Link className="small" to="/transactions">See all</Link>}>
+            <Card title={isCurrentMonth ? 'Recent activity' : `Activity in ${formatMonth(activeMonth)}`}
+              action={<Link className="small" to={transactionsLink({ from: `${activeMonth}-01`, to: monthEndISO(activeMonth) })}>See all</Link>}>
+              {recent.length === 0 && <EmptyState title={`No activity in ${formatMonth(activeMonth)}`} />}
               {recent.map((t) => (
                 <div key={t.id} className="tx-row">
                   <div>

@@ -33,12 +33,14 @@ const PALETTES = {
     moneyIn: '#16a394',
     moneyOut: '#1d4e7a',
     net: '#e0a52b',
+    neutral: '#8b98a8', // "Other categories": a quiet grey that is not any one category
   },
   dark: {
     categories: ['#34c4b3', '#6fa8dc', '#e8b84d', '#d9839c', '#82b898', '#ae94d3', '#e39d70', '#63b5de'],
     moneyIn: '#34c4b3',
     moneyOut: '#6fa8dc',
     net: '#e8b84d',
+    neutral: '#8794a4',
   },
 }
 

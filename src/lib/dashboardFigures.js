@@ -1,0 +1,90 @@
+// dashboardFigures.js — small, pure helpers behind the Dashboard's numbers.
+// Everything here is derived from the same transactions the reports use, so a
+// figure on the Dashboard can always be traced back to its records.
+
+import { accountBalance, isLiability } from '../db/db.js'
+import { lastDayOfMonth, monthKey } from './format.js'
+import { isTransfer } from './analytics.js'
+import { transactionsLink } from './txnFilters.js'
+
+export const OTHER_CATEGORIES = 'Other categories'
+const UNCATEGORIZED = 'Uncategorized'
+
+/**
+ * Fold a spending-by-category list down to at most `max` rows without losing
+ * any money: the smallest categories are merged into one "Other categories"
+ * row (always last), so the rows always add up to Money Out.
+ *
+ * "Uncategorized" is never folded away — it is the one row the user can act on.
+ * Input is expected biggest-first (as `spendingByCategory` returns it).
+ */
+export function categoriesWithOther(rows, max = 8) {
+  if (!Array.isArray(rows) || rows.length === 0) return []
+  if (rows.length <= max) return rows.slice()
+
+  const pinned = rows.find((r) => r.category === UNCATEGORIZED)
+  const rest = rows.filter((r) => r !== pinned)
+  const room = max - 1 - (pinned ? 1 : 0) // one slot is for "Other", one for Uncategorized
+  const shown = rest.slice(0, room)
+  const folded = rest.slice(room)
+
+  const keep = pinned ? [...shown, pinned].sort((a, b) => b.amount - a.amount) : shown
+  const other = {
+    category: OTHER_CATEGORIES,
+    amount: folded.reduce((s, r) => s + r.amount, 0),
+    isOther: true,
+    count: folded.length,
+  }
+  return [...keep, other]
+}
+
+/** Last calendar day of a YYYY-MM month key, as YYYY-MM-DD. */
+export function monthEndISO(key) {
+  const [y, m] = key.split('-').map(Number)
+  return `${key}-${String(lastDayOfMonth(y, m)).padStart(2, '0')}`
+}
+
+/**
+ * Money you hold (cash, wallets, bank accounts) at the end of a month: each
+ * non-debt account's opening balance plus its transactions dated on or before
+ * the month's last day. Credit cards and loans are debts, not available money,
+ * so they are left out — as on the Dashboard before this changed.
+ */
+export function balanceAsOf(accounts, txns, key) {
+  const cutoff = monthEndISO(key)
+  const byAccount = new Map()
+  for (const t of txns || []) {
+    if (t.date > cutoff) continue
+    if (!byAccount.has(t.accountId)) byAccount.set(t.accountId, [])
+    byAccount.get(t.accountId).push(t)
+  }
+  return (accounts || [])
+    .filter((a) => !isLiability(a.type))
+    .reduce((sum, a) => sum + accountBalance(a, byAccount.get(a.id) || []), 0)
+}
+
+/** The latest `limit` transactions dated in a month, newest first (same-day ties: newest entry first). */
+export function monthActivity(txns, key, limit = 6) {
+  return (txns || [])
+    .filter((t) => monthKey(t.date) === key)
+    .sort((a, b) => (a.date === b.date ? (b.id || 0) - (a.id || 0) : a.date < b.date ? 1 : -1))
+    .slice(0, limit)
+}
+
+/** Money Out with no category: how many transactions, and how many centavos. Matches the "Uncategorized" row. */
+export function uncategorizedSpending(txns) {
+  let count = 0
+  let amount = 0
+  for (const t of txns || []) {
+    if (isTransfer(t) || t.amount >= 0) continue
+    if ((t.category || UNCATEGORIZED) !== UNCATEGORIZED) continue
+    count += 1
+    amount += Math.abs(t.amount)
+  }
+  return { count, amount }
+}
+
+/** Link from the Dashboard to Transactions, showing that month's uncategorized Money Out. */
+export function categorizeLink(key) {
+  return transactionsLink({ category: UNCATEGORIZED, type: 'expense', from: `${key}-01`, to: monthEndISO(key) })
+}

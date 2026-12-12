@@ -411,6 +411,8 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 .metric-icon.in { background: var(--good-bg); color: var(--good); }
 .metric-icon.out { background: var(--warn-bg); color: var(--warn); }
 @media (max-width: 860px) { .summary { grid-template-columns: 1fr 1fr; } .summary .lead, .summary > div:last-child { grid-column: 1 / -1; } .summary > div { padding: 16px 18px; } .summary .lead .value { font-size: 30px; } }
+.donut-total { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; line-height: 1.25; }
+.donut-total b { font-size: 14px; color: var(--heading); font-variant-numeric: tabular-nums; }
 .cat-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 6px 0; align-items: center; }
 .cat-row .share { grid-column: 1 / -1; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .cat-row .share > span { display: block; height: 100%; border-radius: 999px; }

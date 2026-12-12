@@ -31,6 +31,14 @@ describe('chartPalette', () => {
     expect(light.moneyOut).not.toBe(dark.moneyOut) // the navy bar would vanish on a dark background
   })
 
+  it('has a neutral grey in both themes that no category uses', () => {
+    for (const theme of ['light', 'dark']) {
+      const p = chartPalette(theme)
+      expect(typeof p.neutral).toBe('string')
+      expect(p.categories.includes(p.neutral)).toBe(false)
+    }
+  })
+
   it('falls back to the light palette for an unknown theme', () => {
     expect(chartPalette('???').moneyIn).toBe(chartPalette('light').moneyIn)
   })

@@ -1,4 +1,6 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { parseTransactionFilters } from '../lib/txnFilters.js'
 import { Plus, Search, ReceiptText, Pencil, Trash2, Check, Filter, X, ArrowLeftRight, Copy } from 'lucide-react'
 import TransferReconcile from '../components/TransferReconcile.jsx'
 import { findTransferCandidates } from '../lib/transfers.js'
@@ -22,21 +24,37 @@ export default function Transactions() {
   const categories = useCategories()
   const toast = useToast()
 
+  // Another page can open this one already filtered (e.g. Dashboard → "Categorize 3").
+  const [params] = useSearchParams()
+  const urlFilters = useMemo(() => parseTransactionFilters(params.toString()), [params])
+  const hasUrlFilters = Object.keys(urlFilters).length > 0
+
   const [q, setQ] = useState('')
   const [account, setAccount] = useState('all')
-  const [category, setCategory] = useState('all')
-  const [type, setType] = useState('all')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [category, setCategory] = useState(urlFilters.category || 'all')
+  const [type, setType] = useState(urlFilters.type || 'all')
+  const [from, setFrom] = useState(urlFilters.from || '')
+  const [to, setTo] = useState(urlFilters.to || '')
   const [limit, setLimit] = useState(PAGE)
   const [editing, setEditing] = useState(null)
-  const [showFilters, setShowFilters] = useState(false)
+  const [showFilters, setShowFilters] = useState(hasUrlFilters)
   const [reconciling, setReconciling] = useState(false)
   const [reviewingDuplicates, setReviewingDuplicates] = useState(false)
   const [needsOnly, setNeedsOnly] = useState(false)
   const [selected, setSelected] = useState(() => new Set())
   const [bulkCategory, setBulkCategory] = useState('')
   const [bulkRemember, setBulkRemember] = useState(true)
+
+  // Arriving via a link while this page is already open: apply the new filters too.
+  useEffect(() => {
+    if (!hasUrlFilters) return
+    setCategory(urlFilters.category || 'all')
+    setType(urlFilters.type || 'all')
+    setFrom(urlFilters.from || '')
+    setTo(urlFilters.to || '')
+    setShowFilters(true)
+    setLimit(PAGE)
+  }, [urlFilters, hasUrlFilters])
 
   const accountName = useMemo(() => new Map((accounts || []).map((a) => [a.id, a.name])), [accounts])
   const transferCount = useMemo(() => findTransferCandidates(txns || [], { dayTolerance: 2 }).length, [txns])
@@ -51,7 +69,7 @@ export default function Transactions() {
     const needle = q.trim().toLowerCase()
     return txns.filter((t) => {
       if (account !== 'all' && t.accountId !== Number(account)) return false
-      if (category !== 'all' && t.category !== category) return false
+      if (category !== 'all' && (t.category || 'Uncategorized') !== category) return false
       if (type !== 'all' && t.type !== type) return false
       if (needsOnly && !(!t.reviewed && t.category === 'Uncategorized')) return false
       if (from && t.date < from) return false
