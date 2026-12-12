@@ -10,7 +10,7 @@ import {
 } from '../lib/analytics.js'
 import { annualizedCost } from '../lib/subscriptions.js'
 import { totalDueInMonth, annualCost, INSURANCE_FREQUENCIES } from '../lib/insurance.js'
-import { isPaidOff, totalMonthlyDue } from '../lib/loans.js'
+import { isPaidOff, totalMonthlyDue, remainingAmount } from '../lib/loans.js'
 import { creditCardsOwing } from '../lib/budgets.js'
 import { accountBalance } from '../db/db.js'
 import { formatPeso, formatPesoCompact, toPesos } from '../lib/money.js'
@@ -73,6 +73,7 @@ export default function Reports() {
     .map((a) => ({ ...a, owed: Math.max(0, accountBalance(a, txns.filter((t) => t.accountId === a.id))) }))
     .filter((a) => a.owed > 0)
   const debtDue = totalMonthlyDue(activeLoans) + cardsOwing.total
+  const debtRemaining = activeLoans.reduce((a, l) => a + remainingAmount(l), 0) + cardsOwing.total // same total as the Loans & Cards page
 
   // Year-to-date
   const year = todayISO().slice(0, 4)
@@ -173,7 +174,7 @@ export default function Reports() {
             <p className="muted small">No confirmed recurring payments yet. Check the Subscriptions page.</p>
           ) : (
             <>
-              <div className="row between mb"><span className="muted small">About per month</span><b>{formatPeso(Math.round(recurringMonthly))}</b></div>
+              <div className="row between mb"><span className="muted small">Due this month</span><b>{formatPeso(Math.round(recurringMonthly))}</b></div>
               <div className="row between"><span className="muted small">Per year</span><b>{formatPeso(recurringAnnual)}</b></div>
               <div className="divider" />
               {confirmedSubs.map((s) => (
@@ -208,6 +209,7 @@ export default function Reports() {
           ) : (
             <>
               <div className="row between mb"><span className="muted small">Due this month</span><b>{formatPeso(Math.round(debtDue))}</b></div>
+              <div className="row between"><span className="muted small">Total remaining</span><b>{formatPeso(Math.round(debtRemaining))}</b></div>
               <div className="divider" />
               {activeLoans.map((l) => (
                 <div key={`loan-${l.id}`} className="row between small" style={{ padding: '5px 0' }}>
