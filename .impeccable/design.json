@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T13:30:53+00:00",
+  "title": "Design System: PesoLens",
+  "extensions": {
+    "colorMeta": {
+      "lens-teal": {
+        "role": "primary",
+        "displayName": "Lens Teal",
+        "canonical": "#16a394",
+        "tonalRamp": [
+          "#123a36",
+          "#1b6c63",
+          "#1fa294",
+          "#1fddc9",
+          "#56e0d1",
+          "#8de3da",
+          "#bfebe7",
+          "#ecf8f7"
+        ],
+        "dark": "#34c4b3 (chart); accent text #47c9ba"
+      },
+      "lens-teal-deep": {
+        "role": "primary",
+        "displayName": "Lens Teal Deep",
+        "canonical": "#0b766b",
+        "tonalRamp": [
+          "#113c38",
+          "#176f66",
+          "#19a899",
+          "#16e5d0",
+          "#50e6d6",
+          "#89e7dd",
+          "#bdede8",
+          "#ecf9f7"
+        ],
+        "dark": "#47c9ba as text on dark"
+      },
+      "ledger-navy": {
+        "role": "secondary",
+        "displayName": "Ledger Navy",
+        "canonical": "#0f2b46",
+        "tonalRamp": [
+          "#152737",
+          "#214466",
+          "#296298",
+          "#2d7fce",
+          "#609cd5",
+          "#93b9dd",
+          "#c2d5e8",
+          "#edf2f7"
+        ],
+        "dark": "#0a1119 sidebar; headings #f1f5fa"
+      },
+      "page": {
+        "role": "neutral",
+        "displayName": "Page",
+        "canonical": "#f4f6f9",
+        "tonalRamp": [
+          "#1f252e",
+          "#344053",
+          "#475b7a",
+          "#5976a2",
+          "#8095b5",
+          "#a7b5c9",
+          "#cdd3de",
+          "#f0f2f4"
+        ],
+        "dark": "#0e1520"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7e7e7e",
+          "#9b9b9b",
+          "#b8b8b8",
+          "#d5d5d5",
+          "#f2f2f2"
+        ],
+        "dark": "#151e2b"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1a2633",
+        "tonalRamp": [
+          "#1e262f",
+          "#324355",
+          "#455f7c",
+          "#557ca6",
+          "#7d9ab8",
+          "#a5b7ca",
+          "#ccd5df",
+          "#f0f2f5"
+        ],
+        "dark": "#e3eaf2"
+      },
+      "paid-green": {
+        "role": "status",
+        "displayName": "Paid Green",
+        "canonical": "#0f7a4e",
+        "tonalRamp": [
+          "#123b2a",
+          "#1a6d4b",
+          "#1da46c",
+          "#1cdf8f",
+          "#54e2a7",
+          "#8ce4c0",
+          "#beecd9",
+          "#ecf8f3"
+        ],
+        "dark": "#4cc88f"
+      },
+      "due-orange": {
+        "role": "status",
+        "displayName": "Due Orange",
+        "canonical": "#b23f0a",
+        "tonalRamp": [
+          "#3e1e0f",
+          "#733214",
+          "#ad4414",
+          "#ed540e",
+          "#ec7d4a",
+          "#eba585",
+          "#efcbbb",
+          "#f9f0eb"
+        ],
+        "dark": "#f2955f"
+      },
+      "stop-red": {
+        "role": "status",
+        "displayName": "Stop Red",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "#391614",
+          "#69221e",
+          "#9e2a23",
+          "#d72e25",
+          "#db615a",
+          "#e1948f",
+          "#eac3c0",
+          "#f8eded"
+        ],
+        "dark": "#f27d75"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The lead net figure in the dashboard summary strip."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles and buttons."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text and fields."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Small muted captions above figures."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px var(--shadow-ink), 0 2px 8px var(--shadow-ink)",
+        "purpose": "Whisper shadow under cards."
+      },
+      {
+        "name": "floating",
+        "value": "0 1px 2px var(--shadow-ink), 0 10px 28px var(--shadow-ink)",
+        "purpose": "Modals and floating panels."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-change",
+        "value": "0.12s background, border-color",
+        "purpose": "Buttons only; no decorative motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone-shell",
+        "value": "860px"
+      },
+      {
+        "name": "grid-two-column",
+        "value": "980px"
+      },
+      {
+        "name": "grid-one-column",
+        "value": "600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action on a view.",
+      "html": "<button class=\"ds-btn-primary\">Save</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:10px;border:1px solid transparent;background:#16a394;color:#042b27;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;cursor:pointer;transition:background .12s,border-color .12s}.ds-btn-primary:hover{background:#0b766b;color:#fff}.ds-btn-primary:focus-visible{outline:2px solid #2bb3a3;outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Quiet secondary action with a hairline border.",
+      "html": "<button class=\"ds-btn-ghost\">Cancel</button>",
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:10px;border:1px solid #d3dce6;background:transparent;color:#1a2633;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;cursor:pointer;transition:background .12s}.ds-btn-ghost:hover{background:#eceff4}.ds-btn-ghost:focus-visible{outline:2px solid #2bb3a3;outline-offset:2px}"
+    },
+    {
+      "name": "Category Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Pill chooser for categories, amounts and filters; selected state fills navy.",
+      "html": "<div style=\"display:flex;gap:8px\"><button class=\"ds-chip\">Fare</button><button class=\"ds-chip ds-chip-on\">Meals</button></div>",
+      "css": ".ds-chip{padding:7px 12px;border-radius:999px;border:1px solid #d3dce6;background:#fff;color:#1a2633;font:500 13px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;cursor:pointer}.ds-chip:focus-visible{outline:2px solid #2bb3a3;outline-offset:2px}.ds-chip-on{background:#143a5e;color:#fff;border-color:#143a5e}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Soft 16px surface with a hairline and a whisper shadow.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Where your money went</div><div class=\"ds-card-value\">₱42,882.00</div></div>",
+      "css": ".ds-card{background:#fff;border:1px solid #e5eaf0;border-radius:16px;box-shadow:0 1px 2px rgba(15,43,70,.07),0 2px 8px rgba(15,43,70,.07);padding:18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-card-title{font-size:14px;font-weight:650;color:#0f2b46;margin-bottom:10px}.ds-card-value{font-size:24px;font-weight:700;letter-spacing:-.02em;color:#0f2b46;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labeled field with a teal focus ring.",
+      "html": "<label class=\"ds-field\"><span>Where? (optional)</span><input class=\"ds-input\" placeholder=\"e.g. Jollibee, Grab, SM\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-field span{font-size:13px;font-weight:600;color:#43556a}.ds-input{font:14.5px inherit;color:#1a2633;padding:10px 12px;border:1px solid #d3dce6;border-radius:10px;background:#fff;width:100%}.ds-input::placeholder{color:#748899}.ds-input:focus{outline:2px solid #2bb3a3;outline-offset:-1px;border-color:#2bb3a3}"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "custom",
+      "refersTo": "badge",
+      "description": "Pill for paid, due and review states.",
+      "html": "<span class=\"ds-badge ds-badge-good\">Paid</span> <span class=\"ds-badge ds-badge-warn\">Needs review</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;gap:5px;font:600 11.5px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:3px 9px;border-radius:999px;background:#eceff4;color:#43556a}.ds-badge-good{background:#e5f4ec;color:#0f7a4e}.ds-badge-warn{background:#fcebdd;color:#b23f0a}"
+    },
+    {
+      "name": "Backup Reminder Banner",
+      "kind": "custom",
+      "refersTo": "banner",
+      "description": "Calm warn banner with inline actions; dismissible for a day.",
+      "html": "<div class=\"ds-banner\"><span>Last backup: 12 days ago · 34 new records since. Back up now so you don’t lose them.</span><div style=\"margin-top:10px;display:flex;gap:8px\"><button class=\"ds-b-primary\">Back up now</button><button class=\"ds-b-ghost\">Remind me tomorrow</button></div></div>",
+      "css": ".ds-banner{padding:14px 16px;border-radius:10px;background:#fcebdd;color:#b23f0a;font:14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-b-primary,.ds-b-ghost{padding:7px 11px;border-radius:10px;font:600 13px inherit;cursor:pointer}.ds-b-primary{background:#16a394;color:#042b27;border:1px solid transparent}.ds-b-ghost{background:transparent;color:#1a2633;border:1px solid #d3dce6}"
+    },
+    {
+      "name": "Sidebar Nav Item",
+      "kind": "nav",
+      "refersTo": "nav",
+      "description": "Desktop navy sidebar item; active is a solid teal pill.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-a\">Dashboard</a><a class=\"ds-nav-a ds-nav-on\">Transactions</a></nav>",
+      "css": ".ds-nav{background:#0f2b46;padding:14px;border-radius:12px;display:flex;flex-direction:column;gap:2px;width:220px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}.ds-nav-a{display:flex;align-items:center;padding:11px 12px;border-radius:10px;color:#c3d2e2;font:500 14.5px inherit}.ds-nav-a:hover{background:rgba(255,255,255,.07);color:#fff}.ds-nav-on{background:#16a394;color:#042b27;font-weight:650}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Trusted Pocket",
+    "overview": "PesoLens should feel like a pocket you never worry about: close, private, and calm. Deep navy sets the tone, a single teal marks what you can act on, and everything else steps back into soft neutrals. Money figures are the loudest thing on any screen; chrome is quiet.",
+    "keyCharacteristics": [
+      "One accent (teal) on a navy-and-neutral base; status colors only for status.",
+      "Soft 16px cards with hairline borders and faint shadows; flat everywhere else.",
+      "Large, tabular, tightly tracked numerals for money; small muted labels above them.",
+      "Light and dark from one set of role-based tokens, never hard-coded colors.",
+      "Plain Filipino-friendly labels; icons support text and never replace it."
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule",
+        "body": "Teal is the only decorative accent. If a second thing on a screen is teal-filled, one of them is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Role-Token Rule",
+        "body": "Colors come from the role variables, never raw hex in components, so light and dark both work.",
+        "section": "colors"
+      },
+      {
+        "name": "The Status-Only Rule",
+        "body": "Green, orange and red mean paid, due and stop. They are never used for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numbers-First Rule",
+        "body": "Money is the largest, heaviest text on a card; its label is small and muted.",
+        "section": "typography"
+      },
+      {
+        "name": "The System-Fonts-Only Rule",
+        "body": "No web fonts. The privacy policy and offline use both depend on the app loading nothing external.",
+        "section": "typography"
+      },
+      {
+        "name": "The Whisper Shadow Rule",
+        "body": "A shadow should be felt, not seen.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use the role tokens so both themes work.",
+      "Do keep teal for the one main action and the active nav item.",
+      "Do set money in tabular lining numerals, largest and boldest on its card.",
+      "Do give every control a visible 2px focus outline and hold WCAG AA contrast in both themes.",
+      "Do use plain Filipino-friendly labels with an icon as support."
+    ],
+    "donts": [
+      "Don't go flashy fintech: no neon gradients, hype, confetti or gamified streaks.",
+      "Don't hard-code a hex in a component, or load a web font, CDN asset or icon font.",
+      "Don't use a second accent color or fill two elements with teal on one screen.",
+      "Don't use red, green or orange for decoration.",
+      "Don't use accounting jargon (debit, credit) in the interface."
+    ]
+  }
+}
