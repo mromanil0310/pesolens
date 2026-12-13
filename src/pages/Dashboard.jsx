@@ -5,7 +5,7 @@ import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid,
 } from 'recharts'
 import {
-  TrendingUp, TrendingDown, Wallet, PiggyBank, ArrowRight, Upload, Sparkles, ArrowLeftRight, Lightbulb,
+  TrendingUp, TrendingDown, PiggyBank, ArrowRight, Upload, Sparkles, ArrowLeftRight, Lightbulb,
 } from 'lucide-react'
 import { useChartPalette } from '../state/useTheme.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
@@ -77,10 +77,15 @@ export default function Dashboard() {
           <h1>Dashboard</h1>
           <p>Your money at a glance — {formatMonth(activeMonth)}.</p>
         </div>
-        {hasData && months.length > 0 && (
-          <select aria-label="Show month" style={{ width: 'auto' }} value={activeMonth} onChange={(e) => setMonth(e.target.value)}>
-            {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
-          </select>
+        {hasData && (
+          <div className="row" style={{ gap: 10 }}>
+            {months.length > 0 && (
+              <select aria-label="Show month" style={{ width: 'auto' }} value={activeMonth} onChange={(e) => setMonth(e.target.value)}>
+                {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
+              </select>
+            )}
+            <Link to="/receipts?tab=statements" className="btn primary"><Upload size={16} /> Import a statement</Link>
+          </div>
         )}
       </div>
 
