@@ -162,3 +162,60 @@ describe('subscriptionDue', () => {
     expect(subscriptionDue({ ...sub, nextDate: null }, [])).toBeNull()
   })
 })
+
+describe('subscriptionDue — partial payments against a named due', () => {
+  const sub = { id: 7, merchantKey: 'manual-claude', amount: 150000, frequency: 'monthly', nextDate: '2026-12-26', category: 'Subscriptions' }
+  const pay = (amount, date, dueFor) => ({ date, amount: -amount, description: 'Claude payment', category: 'Subscriptions', type: 'expense', subscriptionId: 7, dueFor })
+
+  it('part of a due is partial, not paid, and says what is left', () => {
+    const due = subscriptionDue(sub, [pay(50000, '2026-12-10', '2026-12-26')], { today: '2026-12-10' })
+    expect(due.status).toBe('partial')
+    expect(due.dueDate).toBe('2026-12-26')
+    expect(due.amount).toBe(150000)
+    expect(due.paid).toBe(50000)
+    expect(due.remaining).toBe(100000)
+    expect(due.payments.length).toBe(1)
+  })
+
+  it('a second payment for the same due adds to the first and completes it', () => {
+    const txns = [pay(50000, '2026-12-10', '2026-12-26'), pay(100000, '2026-12-12', '2026-12-26')]
+    const due = subscriptionDue(sub, txns, { today: '2026-12-12' })
+    expect(due.status).toBe('paid')
+    expect(due.paid).toBe(150000)
+    expect(due.remaining).toBe(0)
+  })
+
+  it('stays overdue, with the remainder, when a past-due amount is only part paid', () => {
+    const due = subscriptionDue(sub, [pay(50000, '2026-12-10', '2026-12-05')], { today: '2026-12-10' })
+    expect(due.status).toBe('overdue')
+    expect(due.remaining).toBe(100000)
+  })
+
+  it('a payment recorded before this change (no due date on it) still counts as paid, whatever its amount', () => {
+    const legacy = { date: '2026-12-10', amount: -50000, description: 'Claude payment', category: 'Subscriptions', type: 'expense', subscriptionId: 7 }
+    expect(subscriptionDue(sub, [legacy], { today: '2026-12-10' }).status).toBe('paid')
+  })
+
+  it('every result carries amount, paid and remaining, even when nothing is paid', () => {
+    const due = subscriptionDue(sub, [], { today: '2026-12-10' })
+    expect(due.status).toBe('upcoming')
+    expect(due.amount).toBe(150000)
+    expect(due.paid).toBe(0)
+    expect(due.remaining).toBe(150000)
+    expect(due.payments).toEqual([])
+  })
+})
+
+describe('subscription frequencies — quarterly and every 6 months', () => {
+  it('estimateNext steps three and six months', () => {
+    expect(estimateNext('2026-01-31', { frequency: 'quarterly' })).toBe('2026-04-30')
+    expect(estimateNext('2026-08-31', { frequency: 'semiannual' })).toBe('2027-02-28')
+  })
+
+  it('monthly and annual equivalents are right for them', () => {
+    expect(monthlyCost(300000, 'quarterly')).toBe(100000)
+    expect(monthlyCost(600000, 'semiannual')).toBe(100000)
+    expect(annualizedCost(300000, 'quarterly')).toBe(1200000)
+    expect(annualizedCost(600000, 'semiannual')).toBe(1200000)
+  })
+})

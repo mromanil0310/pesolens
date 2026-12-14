@@ -10,9 +10,32 @@ function pad(n) {
   return String(n).padStart(2, '0')
 }
 
-/** The most recent payment (money-in transaction) date for a card, or null. */
+const REFUND_LIKE = /refund|reversal|cash\s?back|rebate|chargeback/i
+const PAYMENT_LIKE = /payment|thank you|auto-?pay/i
+
+/**
+ * Is this money into a card a PAYMENT of the card, as opposed to a refund, cashback or reversal? A payment you
+ * record in PesoLens is a transfer leg; an imported statement line counts when it is categorised Debt Payments
+ * or described as a payment. A refund never counts — it lowers what you owe but does not pay the statement, and
+ * treating it as a payment would hide a card that is still due. When unsure this says "no": a card shown as due
+ * that is not is a smaller mistake than a due hidden.
+ */
+export function isCardPayment(t) {
+  if (!((t?.amount || 0) > 0)) return false
+  if (t.type === 'transfer' || t.transferGroupId != null) return true
+  const text = `${t.description || ''} ${t.originalDescription || ''} ${t.category || ''}`
+  if (REFUND_LIKE.test(text)) return false
+  return t.category === 'Debt Payments' || PAYMENT_LIKE.test(text)
+}
+
+/** The real payments into a card on or after `sinceISO` (every payment when there is no date). */
+export function cardPaymentsSince(txns, sinceISO) {
+  return (txns || []).filter((t) => isCardPayment(t) && (!sinceISO || t.date >= sinceISO))
+}
+
+/** The most recent payment date for a card, or null. Refunds and cashback are not payments. */
 export function lastPaymentDate(txns) {
-  const payments = (txns || []).filter((t) => (t.amount || 0) > 0)
+  const payments = (txns || []).filter(isCardPayment)
   if (payments.length === 0) return null
   return payments.reduce((a, b) => (a.date > b.date ? a : b)).date
 }

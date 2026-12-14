@@ -1,13 +1,14 @@
 import { useState, useMemo } from 'react'
 import { HandCoins, CreditCard, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTriangle, Wallet } from 'lucide-react'
-import { db, dedupeHash, createAccount } from '../db/db.js'
+import { db, createAccount } from '../db/db.js'
 import { accountBalance, groupByAccount, cardsOwing, openingBalanceFor } from '../lib/ledger.js'
-import { deriveType } from '../lib/categorize.js'
-import { transferLegs, MANUAL_TRANSFER_PREFIX, deleteAccountWithTransactions } from '../db/transferService.js'
+import { deleteAccountWithTransactions } from '../db/transferService.js'
 import { useLoans, useAccounts, useTransactions, useToast } from '../state/store.jsx'
-import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, totalMonthlyDue, needsAttention, installmentFor, lastLoanPayment } from '../lib/loans.js'
+import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, needsAttention, installmentFor, lastLoanPayment, loanDue } from '../lib/loans.js'
 import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
-import { cardStatus, cardNeedsAttention } from '../lib/creditCards.js'
+import { cardStatus } from '../lib/creditCards.js'
+import { buildDueItems, cardDueItem, summarizeDues } from '../lib/dues.js'
+import { DueBadge, RecordDueModal } from '../components/DueBits.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
@@ -30,22 +31,28 @@ export default function Loans() {
     return loans.map((l) => ({
       ...l, remaining: remainingAmount(l), paidOff: isPaidOff(l),
       due: nextDueDate(l), status: loanStatus(l), monthsLeft: monthsRemaining(l),
+      dueItem: loanDue(l, txns || []),
     }))
-  }, [loans])
+  }, [loans, txns])
 
   const cardRows = useMemo(() => {
     if (!accounts) return []
     return accounts.filter((a) => a.type === 'credit').map((a) => {
       const accTxns = txnsByAccount.get(a.id) || []
       const balance = accountBalance(a, accTxns)
-      return { ...a, balance, ...cardStatus(balance, accTxns, a.dueDay) }
+      return { ...a, balance, ...cardStatus(balance, accTxns, a.dueDay), item: cardDueItem(a, balance, accTxns) }
     })
   }, [accounts, txnsByAccount])
 
   if (loans === null || accounts === null || txns === null) return <Spinner />
 
   const cardsOwed = cardsOwing(accounts, txns).total
-  const monthlyDue = totalMonthlyDue(loans) + cardsOwed
+  // "Due this month" is what is still unpaid among this month's loan installments and card dues — the same figure
+  // the Financial Dues page shows, from the same code (src/lib/dues.js).
+  const monthlyDue = summarizeDues(buildDueItems({
+    loans, txns,
+    cards: cardRows.map((c) => ({ account: c, balance: c.balance, txns: txnsByAccount.get(c.id) || [] })),
+  })).thisMonth.remaining
   const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0) + cardsOwed
   const loansNeedingAttention = rows.filter((r) => needsAttention(r)).length
   const cardsNeedingAttention = cardRows.filter((c) => c.status === 'due' || c.status === 'overdue').length
@@ -102,10 +109,8 @@ export default function Loans() {
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
                   {r.paidOff ? (
                     <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid off</Badge>
-                  ) : r.status === 'overdue' ? (
-                    <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(r.due)}</Badge>
-                  ) : r.due ? (
-                    <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(r.due)}</Badge>
+                  ) : r.dueItem && r.due ? (
+                    <DueBadge item={r.dueItem} />
                   ) : (
                     <span className="small muted">No due date set.</span>
                   )}
@@ -116,9 +121,11 @@ export default function Loans() {
                           <Pencil size={14} /> Adjust
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" onClick={() => setPayingLoan(r)}>
-                        <Wallet size={14} /> Record payment
-                      </Button>
+                      {r.dueItem && (
+                        <Button size="sm" variant="ghost" onClick={() => setPayingLoan(r)}>
+                          <Wallet size={14} /> Record payment
+                        </Button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -155,23 +162,22 @@ export default function Loans() {
                   <span className="small muted">owed</span>
                 </div>
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
-                  {c.status === 'none' ? (
+                  {c.status === 'none' || !c.item ? (
                     <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> No balance owed</Badge>
-                  ) : c.status === 'paid' ? (
-                    <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid {formatDate(c.lastPaymentDate)}</Badge>
-                  ) : c.status === 'overdue' ? (
-                    <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(c.dueDate)}</Badge>
-                  ) : c.dueDate ? (
-                    <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(c.dueDate)}</Badge>
                   ) : (
-                    <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Not paid this month</Badge>
+                    <DueBadge item={c.item} />
                   )}
-                  {c.balance > 0 && (
+                  {c.item && c.item.status !== 'paid' && (
                     <Button size="sm" variant="ghost" onClick={() => setPayingCard(c)}>
                       <Wallet size={14} /> Record payment
                     </Button>
                   )}
                 </div>
+                {c.item?.statementDate && (
+                  <div className="small muted mt-sm">
+                    Statement {formatDate(c.item.statementDate)}: {formatPeso(c.item.amount)}{c.item.minimumDue ? ` · minimum ${formatPeso(c.item.minimumDue)}` : ''}.
+                  </div>
+                )}
               </Card>
             ))}
           </div>
@@ -185,9 +191,10 @@ export default function Loans() {
           onSaved={(msg) => { setEditing(null); toast.push(msg, 'good') }} />
       )}
       {payingLoan && (
-        <RecordPaymentModal loan={payingLoan} accounts={accounts}
+        <RecordDueModal accounts={accounts}
+          item={{ kind: 'loan', sourceId: payingLoan.id, name: payingLoan.name, accountId: payingLoan.accountId || null, ...payingLoan.dueItem }}
           onClose={() => setPayingLoan(null)}
-          onSaved={() => { setPayingLoan(null); toast.push('Payment recorded.', 'good') }} />
+          onSaved={(msg) => { setPayingLoan(null); toast.push(msg, 'good') }} />
       )}
       {adjusting && (
         <AdjustInstallmentModal name={adjusting.name} dueDate={adjusting.due}
@@ -208,65 +215,11 @@ export default function Loans() {
           onSaved={(msg) => { setEditingCard(null); toast.push(msg, 'good') }} />
       )}
       {payingCard && (
-        <RecordCardPaymentModal card={payingCard} accounts={payableAccounts}
+        <RecordDueModal accounts={payableAccounts} item={{ ...payingCard.item, accountId: null }}
           onClose={() => setPayingCard(null)}
-          onSaved={() => { setPayingCard(null); toast.push('Payment recorded.', 'good') }} />
+          onSaved={(msg) => { setPayingCard(null); toast.push(msg, 'good') }} />
       )}
     </>
-  )
-}
-
-/**
- * Records an actual money-out transaction for a loan's next installment —
- * prefilled with the fixed monthly due but editable, so interest or other
- * charges can be folded into what's actually paid — and bumps "months paid"
- * by one, since this installment is now accounted for. "Months paid" stays
- * directly editable in LoanModal too, for backfilling history that predates
- * the app.
- */
-function RecordPaymentModal({ loan, accounts, onClose, onSaved }) {
-  const toast = useToast()
-  const [amount, setAmount] = useState(String(toPesos(loan.due ? installmentFor(loan, loan.due) : loan.monthlyDue)))
-  const [date, setDate] = useState(todayISO())
-  const [accountId, setAccountId] = useState(loan.accountId ? String(loan.accountId) : String(accounts[0]?.id || ''))
-  const [notes, setNotes] = useState('')
-
-  async function save() {
-    const cents = toCentavos(amount)
-    if (cents <= 0) return toast.push('Enter how much was paid.', 'warn')
-    if (!accountId) return toast.push('Choose which account paid this.', 'warn')
-    const signed = -Math.abs(cents)
-    const description = `${loan.name} installment`
-    await db.transaction('rw', db.transactions, db.loans, async () => {
-      await db.transactions.add({
-        date, postingDate: date, description, originalDescription: description, originalAmount: signed,
-        amount: signed, category: 'Debt Payments', type: deriveType({ amount: signed, category: 'Debt Payments', isTransfer: false }),
-        notes: notes.trim(), accountId: Number(accountId), merchant: '', currency: 'PHP', reference: '',
-        importSource: 'Manual', importBatchId: null, transferGroupId: null,
-        dedupeHash: dedupeHash({ accountId: Number(accountId), date, amount: signed, description }),
-        reviewed: 1, isSample: 0, createdAt: Date.now(), loanId: loan.id,
-      })
-      await db.loans.update(loan.id, { monthsPaid: (loan.monthsPaid || 0) + 1 })
-    })
-    onSaved()
-  }
-
-  return (
-    <Modal title="Record payment" onClose={onClose}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
-      <p className="small muted" style={{ marginTop: -4 }}>
-        For {loan.name}'s next installment. Fixed monthly due is {formatPeso(loan.monthlyDue)} —
-        adjust the amount if interest or another charge applies. Saving marks one more month paid.
-      </p>
-      <div className="inline-fields">
-        <Field label="Amount paid (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
-        <Field label="Date paid"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-      </div>
-      <Field label="Paid from account"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select></Field>
-      <Field label="Notes (optional)"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. includes ₱200 interest" /></Field>
-    </Modal>
   )
 }
 
@@ -354,6 +307,9 @@ function CreditCardModal({ card, txnsByAccount, onClose, onSaved }) {
   const [institution, setInstitution] = useState(card?.institution || '')
   const [owed, setOwed] = useState(card ? String(toPesos(accountBalance(card, txnsByAccount.get(card.id) || []))) : '')
   const [dueDay, setDueDay] = useState(card?.dueDay ? String(card.dueDay) : '')
+  const [statementDate, setStatementDate] = useState(card?.statementDate || '')
+  const [statementBalance, setStatementBalance] = useState(card?.statementBalance ? String(toPesos(card.statementBalance)) : '')
+  const [minimumDue, setMinimumDue] = useState(card?.minimumDue ? String(toPesos(card.minimumDue)) : '')
   const [notes, setNotes] = useState(card?.notes || '')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -362,7 +318,13 @@ function CreditCardModal({ card, txnsByAccount, onClose, onSaved }) {
     const desiredBalance = toCentavos(owed)
     const openingBalance = openingBalanceFor({ type: 'credit' }, txnsByAccount.get(card?.id) || [], desiredBalance)
     const parsedDueDay = dueDay ? Math.max(1, Math.min(31, Math.round(Number(dueDay)))) : null
-    const data = { name: name.trim(), institution: institution.trim(), notes: notes.trim(), openingBalance, dueDay: parsedDueDay }
+    if (statementBalance && !statementDate) return toast.push('Add the date of the statement too.', 'warn')
+    const data = {
+      name: name.trim(), institution: institution.trim(), notes: notes.trim(), openingBalance, dueDay: parsedDueDay,
+      // The latest statement, if you want a payment measured against it. Optional; never changes what the card owes.
+      statementDate: statementDate || null, statementBalance: statementBalance ? toCentavos(statementBalance) : null,
+      minimumDue: minimumDue ? toCentavos(minimumDue) : null,
+    }
     if (card) {
       await db.accounts.update(card.id, data)
       onSaved('Credit card updated.')
@@ -398,62 +360,18 @@ function CreditCardModal({ card, txnsByAccount, onClose, onSaved }) {
           <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} placeholder="e.g. 15" />
         </Field>
       </div>
+      <div className="inline-fields">
+        <Field label="Latest statement date (optional)" hint="Payments made on or after this date count toward the statement.">
+          <input type="date" value={statementDate} onChange={(e) => setStatementDate(e.target.value)} />
+        </Field>
+        <Field label="Statement balance (₱, optional)">
+          <input inputMode="decimal" value={statementBalance} onChange={(e) => setStatementBalance(e.target.value)} placeholder="0.00" />
+        </Field>
+      </div>
+      <Field label="Minimum due (₱, optional)"><input inputMode="decimal" value={minimumDue} onChange={(e) => setMinimumDue(e.target.value)} placeholder="0.00" /></Field>
       <Field label="Notes (optional)"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       {card?.isSample && <div className="banner sample">This is sample data. Remove all sample data from Settings.</div>}
     </Modal>
   )
 }
 
-/**
- * Records a credit card payment as a real linked transfer — money out of the
- * paying account, money in to the card — the same mechanism a manual Fund
- * Transfer uses (Transactions page). That actually reduces the card's
- * computed balance and leaves a transaction trail, and the payment's date is
- * what marks the card "paid" for that month (see creditCards.js).
- */
-function RecordCardPaymentModal({ card, accounts, onClose, onSaved }) {
-  const toast = useToast()
-  const [amount, setAmount] = useState(String(toPesos(Math.max(0, card.balance))))
-  const [date, setDate] = useState(todayISO())
-  const [accountId, setAccountId] = useState(String(accounts[0]?.id || ''))
-  const [notes, setNotes] = useState('')
-
-  async function save() {
-    const cents = toCentavos(amount)
-    if (cents <= 0) return toast.push('Enter how much was paid.', 'warn')
-    if (!accountId) return toast.push('Choose which account paid this.', 'warn')
-    const groupId = `${MANUAL_TRANSFER_PREFIX}${Date.now()}`
-    const description = `${card.name} payment`
-    const { out, in: inLeg } = transferLegs({
-      groupId, date, description, notes: notes.trim(),
-      amountCentavos: cents, fromAccountId: accountId, toAccountId: card.id,
-    })
-    const asNewRow = (leg) => ({
-      ...leg, originalDescription: leg.description, originalAmount: leg.amount, merchant: '',
-      currency: 'PHP', reference: '', importSource: 'Manual', importBatchId: null, isSample: 0, createdAt: Date.now(),
-      dedupeHash: dedupeHash({ accountId: leg.accountId, date, amount: leg.amount, description: leg.description }),
-    })
-    await db.transaction('rw', db.transactions, async () => {
-      await db.transactions.add(asNewRow(out))
-      await db.transactions.add(asNewRow(inLeg))
-    })
-    onSaved()
-  }
-
-  return (
-    <Modal title="Record payment" onClose={onClose}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
-      <p className="small muted" style={{ marginTop: -4 }}>
-        For {card.name}. This moves money out of the account you paid from and reduces what you owe on the card.
-      </p>
-      <div className="inline-fields">
-        <Field label="Amount paid (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
-        <Field label="Date paid"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-      </div>
-      <Field label="Paid from account"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select></Field>
-      <Field label="Notes (optional)"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. paid in full" /></Field>
-    </Modal>
-  )
-}

@@ -9,6 +9,7 @@
 // see, at a glance, which premiums are paid, due, or overdue.
 
 import { addMonthsISO, addYearsISO, daysBetween, todayISO } from './format.js'
+import { dueStatus, sumPaid } from './dueStatus.js'
 
 export const INSURANCE_TYPES = [
   { value: 'life', label: 'Life Insurance' },
@@ -110,10 +111,21 @@ export function matchDuesToPayments(policy, dues, txns, { dayTolerance = 10, amo
     (!policy.accountId || t.accountId === policy.accountId)
   )
   const used = new Set()
-  const linked = new Map((txns || []).filter((t) => t.insuranceId != null && t.insuranceId === policy.id).map((t) => [t.insuranceDue, t]))
+  // Every payment recorded against a due counts, and they add up: two part payments for the same due are not one.
+  const linked = new Map()
+  for (const t of txns || []) {
+    if (t.insuranceId == null || t.insuranceId !== policy.id) continue
+    if (!linked.has(t.insuranceDue)) linked.set(t.insuranceDue, [])
+    linked.get(t.insuranceDue).push(t)
+  }
+  const latest = (list) => list.reduce((a, b) => (a.date > b.date ? a : b))
   return dues.map((dueDate) => {
     const amount = premiumFor(policy, dueDate)
-    if (linked.has(dueDate)) return { dueDate, amount, status: 'paid', transaction: linked.get(dueDate) }
+    if (linked.has(dueDate)) {
+      const payments = linked.get(dueDate)
+      const s = dueStatus({ dueDate, amount, paid: sumPaid(payments) }, today)
+      return { dueDate, amount, status: s.status, paid: s.paid, remaining: s.remaining, payments, transaction: latest(payments) }
+    }
     let best = null
     for (const t of candidates) {
       if (used.has(t.id)) continue
@@ -124,11 +136,16 @@ export function matchDuesToPayments(policy, dues, txns, { dayTolerance = 10, amo
       if (!best || gap < best.gap) best = { txn: t, gap }
     }
     if (best) used.add(best.txn.id)
+    // An unlinked payment that matches by account, category, amount and date still counts as the whole premium.
+    if (best) return { dueDate, amount, status: 'paid', paid: Math.abs(best.txn.amount), remaining: 0, payments: [best.txn], transaction: best.txn }
     return {
       dueDate,
       amount,
-      status: best ? 'paid' : (dueDate < today ? 'overdue' : 'upcoming'),
-      transaction: best?.txn || null,
+      status: dueDate < today ? 'overdue' : 'upcoming',
+      paid: 0,
+      remaining: amount > 0 ? amount : 0,
+      payments: [],
+      transaction: null,
     }
   })
 }

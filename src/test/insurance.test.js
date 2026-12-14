@@ -174,3 +174,45 @@ describe('dueInMonth — what is actually billed in a calendar month', () => {
     expect(totalDueInMonth([quarterly, monthly], '2027-03')).toBe(1350000)
   })
 })
+
+describe('matchDuesToPayments — partial and split payments against one due', () => {
+  const policy = { id: 3, name: 'Sun Life', startDate: '2026-12-01', frequency: 'monthly', premiumAmount: 200000, accountId: 1 }
+  const paid = (amount, date, due) => ({ id: Math.random(), date, amount: -amount, category: 'Insurance', type: 'expense', accountId: 1, insuranceId: 3, insuranceDue: due })
+
+  it('two payments for the same due are added together, not overwritten', () => {
+    const [d] = matchDuesToPayments(policy, ['2026-12-01'], [paid(80000, '2026-12-02', '2026-12-01'), paid(120000, '2026-12-05', '2026-12-01')], { today: '2026-12-15' })
+    expect(d.paid).toBe(200000)
+    expect(d.remaining).toBe(0)
+    expect(d.status).toBe('paid')
+    expect(d.payments.length).toBe(2)
+  })
+
+  it('a payment smaller than the premium leaves the due unpaid, with the remainder shown', () => {
+    const [d] = matchDuesToPayments(policy, ['2026-12-20'], [paid(80000, '2026-12-02', '2026-12-20')], { today: '2026-12-15' })
+    expect(d.status).toBe('partial')
+    expect(d.paid).toBe(80000)
+    expect(d.remaining).toBe(120000)
+  })
+
+  it('a past-due premium that is only part paid is overdue, with the remainder shown', () => {
+    const [d] = matchDuesToPayments(policy, ['2026-12-01'], [paid(80000, '2026-12-02', '2026-12-01')], { today: '2026-12-15' })
+    expect(d.status).toBe('overdue')
+    expect(d.remaining).toBe(120000)
+  })
+
+  it('an adjusted premium for one due is what that due is measured against', () => {
+    const adjusted = { ...policy, adjustments: { '2026-12-01': 250000 } }
+    const [d] = matchDuesToPayments(adjusted, ['2026-12-01'], [paid(200000, '2026-12-02', '2026-12-01')], { today: '2026-12-15' })
+    expect(d.amount).toBe(250000)
+    expect(d.status).toBe('overdue')
+    expect(d.remaining).toBe(50000)
+  })
+
+  it('every due carries paid, remaining and payments, even when untouched', () => {
+    const [d] = matchDuesToPayments(policy, ['2027-01-01'], [], { today: '2026-12-15' })
+    expect(d.status).toBe('upcoming')
+    expect(d.paid).toBe(0)
+    expect(d.remaining).toBe(200000)
+    expect(d.payments).toEqual([])
+  })
+})

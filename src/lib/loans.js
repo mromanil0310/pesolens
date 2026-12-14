@@ -5,6 +5,7 @@
 // convention (see insurance.js / subscriptions.js).
 
 import { addMonthsISO, monthKey, todayISO } from './format.js'
+import { dueStatus, sumPaid } from './dueStatus.js'
 
 /** Amount still owed, in centavos. Never negative even if over-paid. */
 export function remainingAmount(loan) {
@@ -70,4 +71,44 @@ export function lastLoanPayment(loan, txns) {
 /** Total monthly due across all not-yet-paid-off loans, in centavos. */
 export function totalMonthlyDue(loans) {
   return (loans || []).filter((l) => !isPaidOff(l)).reduce((a, l) => a + (l.monthlyDue || 0), 0)
+}
+
+/**
+ * What has been paid toward one installment, in centavos: the payments recorded against that due date (`dueFor`).
+ * A payment recorded before installments were tracked by date has no `dueFor` and already counted a whole month
+ * when it was saved, so it is not counted toward any installment here.
+ */
+export function installmentPaid(loan, txns, dueFor) {
+  return sumPaid((txns || []).filter((t) => t.loanId === loan.id && t.dueFor && t.dueFor === dueFor))
+}
+
+/** True once the payments toward an installment reach its amount — the moment it counts as a month paid. */
+export function installmentComplete(loan, txns, dueFor) {
+  const need = installmentFor(loan, dueFor)
+  return need > 0 && installmentPaid(loan, txns, dueFor) >= need
+}
+
+/**
+ * What names the next installment: its due date, or — for a loan with no first due date to count from — its
+ * number ('#3' is the third). Payments are recorded against this key, so part payments add up to the right one.
+ */
+export function loanInstallmentKey(loan) {
+  return nextDueDate(loan) ?? `#${(loan.monthsPaid || 0) + 1}`
+}
+
+/**
+ * The next installment as a due: its date (null when the loan has no schedule), amount, what is paid toward it and
+ * what is left. Null once the loan is paid off, or when the loan has a schedule that has ended. The remaining
+ * BALANCE of the loan does not move on a part payment — only when a whole installment is complete does
+ * `monthsPaid` go up.
+ */
+export function loanDue(loan, txns, { today = todayISO() } = {}) {
+  if (isPaidOff(loan)) return null
+  const scheduled = nextDueDate(loan)
+  if (!scheduled && loan.startDate) return null // has a schedule, and it has run out
+  const installmentKey = loanInstallmentKey(loan)
+  const amount = installmentFor(loan, installmentKey)
+  const payments = (txns || []).filter((t) => t.loanId === loan.id && t.dueFor === installmentKey)
+  const s = dueStatus({ dueDate: scheduled, amount, paid: sumPaid(payments) }, today)
+  return { dueDate: scheduled, installmentKey, amount, status: s.status, paid: s.paid, remaining: s.remaining, payments }
 }

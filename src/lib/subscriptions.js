@@ -5,6 +5,7 @@
 // repeated merchant (e.g. daily coffee) as a subscription.
 
 import { daysBetween, addDaysISO, addMonthsISO, addYearsISO, todayISO } from './format.js'
+import { dueStatus, sumPaid } from './dueStatus.js'
 
 /** Reduce a description to a stable merchant key for grouping. */
 export function merchantKey(description) {
@@ -113,6 +114,8 @@ export function estimateNext(lastDate, cls) {
   // local midnight never rolls the result back a day, and month/leap-year
   // overflow is clamped to the last valid day instead of producing 2026-02-31.
   if (cls.frequency === 'monthly') return addMonthsISO(lastDate, 1)
+  if (cls.frequency === 'quarterly') return addMonthsISO(lastDate, 3)
+  if (cls.frequency === 'semiannual') return addMonthsISO(lastDate, 6)
   if (cls.frequency === 'annual') return addYearsISO(lastDate, 1)
   return addDaysISO(lastDate, cls.period) // weekly / biweekly
 }
@@ -123,6 +126,8 @@ export function annualizedCost(amount, frequency) {
     case 'weekly': return amount * 52
     case 'biweekly': return amount * 26
     case 'monthly': return amount * 12
+    case 'quarterly': return amount * 4
+    case 'semiannual': return amount * 2
     case 'annual': return amount
     default: return amount * 12
   }
@@ -133,6 +138,8 @@ export function monthlyCost(amount, frequency) {
   switch (frequency) {
     case 'weekly': return amount * 4.33
     case 'biweekly': return amount * 2.17
+    case 'quarterly': return amount / 3
+    case 'semiannual': return amount / 6
     case 'annual': return amount / 12
     default: return amount // monthly
   }
@@ -170,16 +177,32 @@ export function subscriptionDue(sub, txns, { amountTolerance = 0.15, today = tod
   )
   if (payments.length > 0) {
     const last = payments.reduce((a, b) => (a.date > b.date ? a : b))
+
+    // A payment recorded against a named due (`dueFor`) is judged by what has been paid toward THAT due: part of
+    // it leaves the due part paid, and more payments for the same due add up. A payment recorded before this was
+    // tracked has no `dueFor` and keeps its old meaning — it counts as paid, whatever its amount.
+    if (last.dueFor && last.subscriptionId === sub.id) {
+      const forDue = payments.filter((t) => t.subscriptionId === sub.id && t.dueFor === last.dueFor)
+      const s = dueStatus({ dueDate: last.dueFor, amount: sub.amount, paid: sumPaid(forDue) }, today)
+      if (s.status !== 'paid') {
+        return { dueDate: last.dueFor, status: s.status, transaction: last, amount: sub.amount, paid: s.paid, remaining: s.remaining, payments: forDue }
+      }
+    }
+
     const coveredThrough = estimateNext(last.date, { frequency: sub.frequency, period: SUB_PERIOD[sub.frequency] })
     // dueDate is the actual payment date here, not the projected next due —
     // "Paid" should read as when it was paid, not when it's paid through.
-    if (coveredThrough > today) return { dueDate: last.date, status: 'paid', transaction: last }
+    if (coveredThrough > today) {
+      const forDue = last.dueFor ? payments.filter((t) => t.subscriptionId === sub.id && t.dueFor === last.dueFor) : [last]
+      return { dueDate: last.date, status: 'paid', transaction: last, amount: sub.amount, paid: sumPaid(forDue), remaining: 0, payments: forDue }
+    }
   }
 
   return {
     dueDate: sub.nextDate,
     status: sub.nextDate < today ? 'overdue' : 'upcoming',
     transaction: null,
+    amount: sub.amount, paid: 0, remaining: sub.amount, payments: [],
   }
 }
 

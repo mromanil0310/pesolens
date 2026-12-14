@@ -8,12 +8,13 @@ Verification standard: every "works" claim carries the command run and its outpu
 | Field | Value |
 |---|---|
 | Phase | 2 — Data model |
-| Slice | **2B + 3a complete, not committed** — v6 schema with migration gate, and the Receivables module (page, service, rules). 2A is committed as `a87b950`. |
+| Slice | **3b-i complete, not committed** — Financial Dues page, shared due-payment service, partial payments. 2A is `a87b950`; 2B + 3a (v6 schema, migration gate, Receivables) is `82a557a`. |
 | Branch | `feat/v1-operating-modes` (nothing pushed or deployed) |
 | Baseline before this work | `npm run verify`: build + bundle scan pass, **453 / 453 tests** pass |
 | After 2A | `npm run verify`: build + bundle scan pass, **485 / 485 tests** pass (453 original untouched + 32 new) |
 | After 2B + 3a | `npm run verify`: build OK (2117 modules), bundle scan clean, **560 / 560 tests** pass |
-| Next step | **Financial Dues** (Slice 3b): a unified `dues.js` view over subscriptions / insurance / loans payable with explicit payment links and partial payments. Then Slice 4 (append-only voiding, loan principal/interest). |
+| After 3b-i | `npm run verify` from the clean copy: build OK, bundle scan clean, **657 / 657 tests** pass (0 fail, 0 skipped) |
+| Next step | **3b-ii** (loan remaining derived from payments, with a before/after check of every loan) then Slice 4. Original note: **Financial Dues** (Slice 3b): a unified `dues.js` view over subscriptions / insurance / loans payable with explicit payment links and partial payments. Then Slice 4 (append-only voiding, loan principal/interest). |
 
 ## Environment (checked at Phase 1)
 
@@ -72,12 +73,12 @@ Verification standard: every "works" claim carries the command run and its outpu
 |---|---|---|
 | 1 | No Receivables concept anywhere | **3a — done, uncommitted** |
 | 2 | Balance logic duplicated at 7 call sites | **2A (in progress)** |
-| 3 | Loan remaining comes from a stored `monthsPaid` counter, not payments; no interest split | 4 |
-| 4 | Subscription / insurance "paid" is guessed by amount and date tolerance; no partial payments | 4 |
+| 3 | Loan remaining comes from a stored `monthsPaid` counter, not payments; no interest split. **3b-i makes `monthsPaid` move only when an installment is fully paid; deriving remaining from payments is 3b-ii; the interest split is Slice 4 and needs your approval** (a loan instalment is stored as one full `Debt Payments` expense, so splitting it would change historical Money Out). | 3b-ii / 4 |
+| 4 | Subscription / insurance "paid" is guessed by amount and date tolerance; no partial payments | **3b-i: partial payments and explicit links done** (unlinked legacy rows keep the old heuristic) |
 | 5 | 12 places delete or rewrite posted transactions | 4 |
 | 6 | GCash / Maya share one `ewallet` type | 3 (label only) |
 | 7 | Navigation has 11 entries, spec has 7 | 5 |
-| 8 | No card statement fields (statement balance, minimum due, statement date) | 3 |
+| 8 | No card statement fields (statement balance, minimum due, statement date) | **3b-i — done** |
 | 9 | Backup now carries `receivables`. **`.peso` phone transfer still does not**, and the `receivableId` link would not survive it (ids differ per device; needs a `uid` link). | 6 |
 | 10 | Editing an account's opening balance (Accounts) or a card's "amount owed" (Loans) rewrites the opening balance, so a balance moves with no ledger entry behind it. Should become an adjusting transaction. The sign convention is now in `ledger.openingBalanceFor`; the behaviour is unchanged. | 4 |
 | 11 | `AccountMergeReview` was only re-pointed at the ledger; its modal was not opened in the browser (no duplicate accounts in the sample data). Covered by the 453 existing tests, not by a rendered check. | 2B/6 |
@@ -178,3 +179,67 @@ worth and cards owing. No behaviour change: the existing 453 tests pass untouche
 | "Loans you lent" vs "Loans Payable" naming on the existing Loans page | Not implemented; the old page is still titled "Loans & Credit Cards" (Slice 5 nav regroup) |
 | Financial Dues, append-only voiding, loan principal/interest | Not implemented (Slices 3b, 4) |
 | Real phone, real device data, a real upgrade of YOUR existing database | Needs manual/user verification |
+
+
+## Slice 3b-i — Financial Dues (done, uncommitted)
+
+Goal: one Financial Dues page and one payment path for subscriptions, insurance, credit cards and loans you owe,
+with partial payments and no due marked paid without a real payment transaction. No data migration.
+
+### What changed
+- **`src/lib/dueStatus.js`** (new, pure): `sumPaid`, `dueStatus` — one rule for every kind. Paid (payments add up to the amount) beats overdue (still owing and past the due date, even if part paid) beats part paid beats upcoming.
+- **`src/lib/dues.js`** (new, pure): `buildDueItems` merges the four kinds into one sorted list; `cardDueItem`, `summarizeDues` (overdue / due this month / coming up / outstanding / by type), `calendarGroups`.
+- **`src/db/dueService.js`** (new): `recordDuePayment`, one Dexie transaction per payment. Subscription and insurance payments are expenses linked to their due; a loan instalment is the existing `Debt Payments` expense plus `loanId` + `dueFor`; a card payment is a transfer pair (not a new expense, §5 rule 6). It refuses non-positive or fractional centavos, bad dates, a liability or archived payer, a loan instalment out of order and a paid-off loan.
+- **Shared UI** `DueBits.jsx` (`DueBadge`, `RecordDueModal`) now used by Subscriptions, Insurance, Loans & Cards and the new **Financial Dues** page (`/dues`, after Receivables in the nav).
+- **Credit card statement fields** (optional): statement date, statement balance, minimum due.
+- **Quarterly and semiannual** frequencies for subscriptions.
+- **Sample data** gained a loan you owe and a card due day, all `isSample: 1`.
+
+### Decisions logged (mine, not asked)
+- A due is **derived, never stored**. New transaction fields (no index or schema change): `kind` (`due_payment` / `card_payment`), `dueFor` (the due date a payment is for; `#N` for a loan with no first due date), plus the existing `subscriptionId`, `insuranceId` + `insuranceDue`, `loanId`.
+- Payments toward the same due **add up**. A due date itself counts as upcoming, not overdue.
+- Legacy subscription payments with no `dueFor` keep their old meaning (paid whatever the amount).
+- **Insurance:** linked payments now sum and can be partial. This can change the displayed status of an old under-paid linked record; **no balance moves**.
+- **Loan `monthsPaid`** goes up only when payments for that instalment reach its amount, once. Deleting a payment takes a month back only if that payment is what completed the instalment (legacy rows without `dueFor` still decrement as before).
+- **Card payment detection** (`isCardPayment`) is a whitelist and says "no" when unsure; refund, reversal, cashback, rebate and chargeback text are never payments.
+- **Loans page "Due this month"** now comes from `summarizeDues` (what is still unpaid this month). It used to be the monthly dues plus whole card balances, so that figure changes.
+
+### Evidence
+| Check | Command / method | Result |
+|---|---|---|
+| New suites red first | `dueStatus`, `dues`, `dueService` before the modules existed | `ERR_MODULE_NOT_FOUND`; loans / creditCards / insurance / subscriptions new cases failed on the old code |
+| `sampleDues.test.js` | written before the seed change | 3 failures seen, then 5 / 5 pass |
+| **Not seen red** | the unscheduled-loan tests (`loanInstallmentKey`, `#N` keys) | added in the same step as the code |
+| Full gate | `npm run verify` from the clean copy | build OK, "No forbidden cloud / OCR / telemetry hosts", **657 tests, 657 pass, 0 fail, 0 skipped** (560 before this slice) |
+| Insurance part payment | browser: ₱300 of ₱850 Maxicare premium | page: "Part paid · ₱550.00 left"; raw IndexedDB: one expense, ₱300.00 (`-30000`), `insuranceDue 2026-12-20`; Insurance page shows the same |
+| Loan part payment | browser: ₱1,000 of the ₱3,000 instalment | "Part paid · ₱2,000.00 left"; raw IndexedDB: one `Debt Payments` row, `dueFor 2026-12-28`, **`monthsPaid` stayed 4** |
+| Card payment vs statement | browser: statement ₱3,054 / minimum ₱500 saved, then paid ₱3,054 from GCash | raw IndexedDB: a transfer pair, GCash `-305400` and card `+305400`, one group id, **no expense row**; card owed ₱0; December expenses unchanged |
+| Phone 375px (Dues page) | measured | no sideways scroll, one `<h1>`, no off-scale text, no control under 40px (after turning the four "Manage" links into 40px buttons) |
+| Console | `read_console_messages`, errors only | none |
+
+**Found and fixed during checking:** the card payment window said "the card's … due" and now says "statement"; the "Manage" links were 14px tall.
+
+### Known limitations
+- Subscription `nextDate` is not refreshed after a payment (existing behaviour); `monthlyCost` can return fractions of a centavo for weekly and quarterly rates (existing).
+- **Legacy loan payments** (recorded before this slice, no `dueFor`) are not counted toward any instalment.
+- Insurance shows the unpaid dues plus anything due this month, in a window of 6 months back and 2 ahead.
+- **Two loan concepts:** `db.loans` rows are in Financial Dues; accounts of type `loan` ("Loan / Debt") are balances only and are not.
+- **Reports and Accounts** still compute their own "dues" rows with the old per-kind logic. They should move onto `dues.js` in Slice 5, so a figure there can differ from the Financial Dues page until then.
+- **Not exercised in the browser:** a subscription payment, a loan paid in full across the month boundary, deleting a due payment, and a month with no dues. They are covered by unit tests only.
+
+### Status
+| Deliverable | Status |
+|---|---|
+| Due status rule, unified due list, summary, calendar grouping | Fully implemented (tests run and passing) |
+| `recordDuePayment` service with partial payments, all four kinds | Fully implemented; insurance, loan and card exercised in the browser, subscription by unit tests only |
+| Financial Dues page (stats, 60-day calendar, by-type breakdown, payment history) | Fully implemented; desktop and phone checked, **dark mode only checked on phone width** |
+| Shared badge and payment window on the three old pages | Fully implemented |
+| Card statement fields | Fully implemented |
+| Quarterly and semiannual subscriptions | Fully implemented |
+| Sample loan and card due day | Fully implemented (5 tests; 3 seen red) |
+| Loan remaining derived from payments with an opening offset | Not implemented (3b-ii) |
+| Loan principal / interest split (§5 rule 7) | Not implemented; changes historical Money Out, needs your approval (Slice 4) |
+| Append-only voiding, adjusting entries (issue 10) | Not implemented (Slice 4) |
+| Dashboard / Reports / Accounts on `dues.js`, nav regroup, "Loans Payable" naming | Not implemented (Slice 5) |
+| `.peso` and backup coverage of the new due-link fields | Not verified (Slice 6); the backup copies whole rows, so the fields should travel, but nothing tests it |
+| Real phone, your own existing database | Needs manual / user verification |

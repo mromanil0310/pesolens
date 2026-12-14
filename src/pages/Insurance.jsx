@@ -1,13 +1,13 @@
 import { useState, useMemo } from 'react'
-import { Shield, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTriangle, Wallet } from 'lucide-react'
-import { db, dedupeHash } from '../db/db.js'
-import { deriveType } from '../lib/categorize.js'
+import { Shield, Plus, Trash2, Pencil, Wallet } from 'lucide-react'
+import { db } from '../db/db.js'
 import { useTransactions, useInsurancePolicies, useAccounts, useToast } from '../state/store.jsx'
 import { INSURANCE_TYPES, INSURANCE_FREQUENCIES, policyDueSchedule, nearestDue, totalDueInMonth, annualCost } from '../lib/insurance.js'
 import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO, currentMonthKey } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { DueBadge, RecordDueModal } from '../components/DueBits.jsx'
 
 const TYPE_TONE = { life: 'teal', health: 'good', car: 'navy', other: '' }
 const typeLabel = (v) => INSURANCE_TYPES.find((t) => t.value === v)?.label || v
@@ -82,13 +82,7 @@ export default function Insurance() {
                 </div>
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
                   {r.due ? (
-                    r.due.status === 'paid' ? (
-                      <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid {formatDate(r.due.dueDate)}</Badge>
-                    ) : r.due.status === 'overdue' ? (
-                      <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue since {formatDate(r.due.dueDate)}</Badge>
-                    ) : (
-                      <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> Due {formatDate(r.due.dueDate)}</Badge>
-                    )
+                    <DueBadge item={r.due} />
                   ) : <span className="small muted">No due dates yet.</span>}
                   {r.due && r.due.status !== 'paid' && (
                     <div className="row" style={{ gap: 6 }}>
@@ -132,61 +126,12 @@ export default function Insurance() {
           }} />
       )}
       {payingDue && (
-        <RecordPaymentModal policy={payingDue.policy} due={payingDue.due} accounts={accounts}
+        <RecordDueModal accounts={accounts}
+          item={{ kind: 'insurance', sourceId: payingDue.policy.id, name: payingDue.policy.name, accountId: payingDue.policy.accountId || null, ...payingDue.due }}
           onClose={() => setPayingDue(null)}
-          onSaved={() => { setPayingDue(null); toast.push('Payment recorded.', 'good') }} />
+          onSaved={(msg) => { setPayingDue(null); toast.push(msg, 'good') }} />
       )}
     </>
-  )
-}
-
-/**
- * Records an actual money-out transaction for a policy's due — prefilled
- * with the scheduled premium but editable, so a late fee or other interest
- * can be folded into what's actually paid. Nothing is invented: this creates
- * a real Transactions row the same way the Transactions page's own "Add"
- * does; PesoLens still only matches it to a due afterward (see insurance.js).
- */
-function RecordPaymentModal({ policy, due, accounts, onClose, onSaved }) {
-  const toast = useToast()
-  const [amount, setAmount] = useState(String(toPesos(due.amount)))
-  const [date, setDate] = useState(todayISO())
-  const [accountId, setAccountId] = useState(policy.accountId ? String(policy.accountId) : String(accounts[0]?.id || ''))
-  const [notes, setNotes] = useState('')
-
-  async function save() {
-    const cents = toCentavos(amount)
-    if (cents <= 0) return toast.push('Enter how much was paid.', 'warn')
-    if (!accountId) return toast.push('Choose which account paid this.', 'warn')
-    const signed = -Math.abs(cents)
-    const description = `${policy.name} premium`
-    await db.transactions.add({
-      date, postingDate: date, description, originalDescription: description, originalAmount: signed,
-      amount: signed, category: 'Insurance', type: deriveType({ amount: signed, category: 'Insurance', isTransfer: false }),
-      notes: notes.trim(), accountId: Number(accountId), merchant: '', currency: 'PHP', reference: '',
-      importSource: 'Manual', importBatchId: null, transferGroupId: null,
-      dedupeHash: dedupeHash({ accountId: Number(accountId), date, amount: signed, description }),
-      reviewed: 1, isSample: 0, createdAt: Date.now(), insuranceId: policy.id, insuranceDue: due.dueDate,
-    })
-    onSaved()
-  }
-
-  return (
-    <Modal title="Record payment" onClose={onClose}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
-      <p className="small muted" style={{ marginTop: -4 }}>
-        For {policy.name}'s {formatDate(due.dueDate)} due. Amount for this due is {formatPeso(due.amount)} —
-        adjust the amount if a late fee or other interest applies.
-      </p>
-      <div className="inline-fields">
-        <Field label="Amount paid (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
-        <Field label="Date paid"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-      </div>
-      <Field label="Paid from account"><select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select></Field>
-      <Field label="Notes (optional)"><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. includes ₱50 late fee" /></Field>
-    </Modal>
   )
 }
 
