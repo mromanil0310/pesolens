@@ -3,7 +3,7 @@
 // transfers are ALWAYS excluded from income/expense/cash-flow so money moving
 // between your own accounts is never double-counted.
 
-import { monthKey, currentMonthKey } from './format.js'
+import { monthKey, currentMonthKey, formatMonth, monthPhrase, previousMonthLabel } from './format.js'
 import { formatPeso } from './money.js'
 import { totalMonthlyCost } from './subscriptions.js'
 import { totalDueInMonth } from './insurance.js'
@@ -116,6 +116,15 @@ export function availableMonths(txns) {
  */
 export function buildInsights(txns, thisKey, prevKey, subscriptions = [], extras = {}) {
   const insights = []
+  // Words follow the month being viewed: "this month" / "last month" only when it really is the
+  // current month. Facts that are true only today are marked "Right now" when viewing another month.
+  const now = extras.currentMonth || currentMonthKey()
+  const isNow = thisKey === now
+  const when = monthPhrase(thisKey, now)
+  const thisName = formatMonth(thisKey)
+  const prevLabel = previousMonthLabel(thisKey, now)
+  const vsPrev = isNow ? prevLabel : `in ${prevLabel}`
+  const you = isNow ? 'You' : 'Right now, you'
   const thisTx = inMonth(txns, thisKey)
   const prevTx = inMonth(txns, prevKey)
   if (thisTx.length === 0) return insights
@@ -135,33 +144,34 @@ export function buildInsights(txns, thisKey, prevKey, subscriptions = [], extras
   moves.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
   for (const m of moves.slice(0, 2)) {
     if (m.diff > 0) {
-      insights.push({ tone: 'warn', text: `You spent ${formatPeso(m.diff)} more on ${m.category} than last month.` })
+      insights.push({ tone: 'warn', text: `You spent ${formatPeso(m.diff)} more on ${m.category} than ${vsPrev}.` })
     } else {
       const pct = m.before > 0 ? Math.round((Math.abs(m.diff) / m.before) * 100) : 0
-      insights.push({ tone: 'good', text: `Your ${m.category} spending went down${pct ? ` by ${pct}%` : ''} this month — nice.` })
+      const down = `Your ${m.category} spending went down${pct ? ` by ${pct}%` : ''}`
+      insights.push({ tone: 'good', text: isNow ? `${down} this month — nice.` : `${down} in ${thisName}, compared with ${prevLabel}.` })
     }
   }
 
   // Savings rate.
   const rate = savingsRate(thisTx)
   if (totalIncome(thisTx) > 0) {
-    if (rate >= 20) insights.push({ tone: 'good', text: `You saved ${rate}% of your income this month. Keep it up!` })
-    else if (rate < 0) insights.push({ tone: 'warn', text: `You spent more than you earned this month. Time to review your Money Out.` })
-    else insights.push({ tone: 'neutral', text: `Your savings rate this month is ${rate}%.` })
+    if (rate >= 20) insights.push({ tone: 'good', text: `You saved ${rate}% of your income ${when}.${isNow ? ' Keep it up!' : ''}` })
+    else if (rate < 0) insights.push({ tone: 'warn', text: `You spent more than you earned ${when}.${isNow ? ' Time to review your Money Out.' : ''}` })
+    else insights.push({ tone: 'neutral', text: `Your savings rate ${when} ${isNow ? 'is' : 'was'} ${rate}%.` })
   }
 
   // Subscriptions.
   const confirmed = subscriptions.filter((s) => s.status === 'confirmed')
   if (confirmed.length > 0) {
     const monthly = totalMonthlyCost(confirmed)
-    insights.push({ tone: 'neutral', text: `You have ${confirmed.length} recurring subscription payment${confirmed.length > 1 ? 's' : ''} totaling about ${formatPeso(Math.round(monthly))} a month.` })
+    insights.push({ tone: 'neutral', text: `${you} have ${confirmed.length} recurring subscription payment${confirmed.length > 1 ? 's' : ''} totaling about ${formatPeso(Math.round(monthly))} a month.` })
   }
 
   // Insurance — what is actually billed this month, not an average.
   const policies = extras.policies || []
   if (policies.length > 0) {
     const due = Math.round(totalDueInMonth(policies, extras.month || currentMonthKey()))
-    insights.push({ tone: 'neutral', text: `You have ${policies.length} insurance ${policies.length > 1 ? 'policies' : 'policy'} with ${due > 0 ? formatPeso(due) : 'nothing'} due this month.` })
+    insights.push({ tone: 'neutral', text: `You have ${policies.length} insurance ${policies.length > 1 ? 'policies' : 'policy'} with ${due > 0 ? formatPeso(due) : 'nothing'} due ${when}.` })
   }
 
   // Loans and credit cards — loan installments plus what the cards currently owe.
@@ -172,12 +182,12 @@ export function buildInsights(txns, thisKey, prevKey, subscriptions = [], extras
     if (activeLoans.length > 0) parts.push(`${activeLoans.length} loan${activeLoans.length > 1 ? 's' : ''}`)
     if (cards.count > 0) parts.push(`${cards.count} credit card${cards.count > 1 ? 's' : ''}`)
     const due = Math.round(totalMonthlyDue(activeLoans) + cards.total)
-    insights.push({ tone: 'neutral', text: `You have ${parts.join(' and ')} with ${formatPeso(due)} due this month.` })
+    insights.push({ tone: 'neutral', text: `${you} have ${parts.join(' and ')} with ${formatPeso(due)} due this month.` })
   }
 
   // Top spending category.
   const top = spendingByCategory(thisTx)[0]
-  if (top) insights.push({ tone: 'neutral', text: `Your biggest expense this month is ${top.category} at ${formatPeso(top.amount)}.` })
+  if (top) insights.push({ tone: 'neutral', text: `Your biggest expense ${when} ${isNow ? 'is' : 'was'} ${top.category} at ${formatPeso(top.amount)}.` })
 
   return insights
 }

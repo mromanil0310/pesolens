@@ -88,3 +88,25 @@ export function uncategorizedSpending(txns) {
 export function categorizeLink(key) {
   return transactionsLink({ category: UNCATEGORIZED, type: 'expense', from: `${key}-01`, to: monthEndISO(key) })
 }
+
+/**
+ * How Money Out compares with the month before: { direction: 'up' | 'down' | 'flat' | 'same', pct }.
+ * 'same' means identical; 'flat' means it differs but rounds to 0%, so neither an up nor a down arrow
+ * would be honest. null when last month had no spending to compare against. The percentage is the
+ * one the Dashboard has always shown (rounded signed ratio, then its size).
+ */
+export function spendingTrend(expenses, prevExpenses) {
+  if (!(prevExpenses > 0)) return null
+  if (expenses === prevExpenses) return { direction: 'same', pct: 0 }
+  const delta = Math.round(((expenses - prevExpenses) / prevExpenses) * 100)
+  if (delta === 0) return { direction: 'flat', pct: 0 }
+  return { direction: delta > 0 ? 'up' : 'down', pct: Math.abs(delta) }
+}
+
+/** The words for a spendingTrend, e.g. "▲ 12% vs last month" or "Same as last month". '' when none. */
+export function trendLabel(trend, vs) {
+  if (!trend) return ''
+  if (trend.direction === 'same') return `Same as ${vs}`
+  if (trend.direction === 'flat') return `About the same as ${vs}`
+  return `${trend.direction === 'up' ? '▲' : '▼'} ${trend.pct}% vs ${vs}`
+}

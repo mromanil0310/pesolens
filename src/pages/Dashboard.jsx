@@ -1,6 +1,6 @@
 import BackupNudge from '../components/BackupNudge.jsx'
 import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid,
 } from 'recharts'
@@ -15,13 +15,15 @@ import {
 } from '../lib/analytics.js'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { formatPeso, formatPesoCompact } from '../lib/money.js'
-import { formatDate, currentMonthKey, formatMonth, addMonths } from '../lib/format.js'
+import { formatDate, currentMonthKey, formatMonth, addMonths, monthPhrase, previousMonthLabel } from '../lib/format.js'
 import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
 import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
 import {
   categoriesWithOther, balanceAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
+  spendingTrend, trendLabel,
 } from '../lib/dashboardFigures.js'
 import { transactionsLink } from '../lib/txnFilters.js'
+import { reportsLink, resolveMonth } from '../lib/monthLinks.js'
 import { tipStyle, CHART_TEXT } from '../lib/chartStyle.js'
 import { categoryColor } from '../state/store.jsx'
 import OnboardingTour from '../components/Onboarding.jsx'
@@ -40,8 +42,10 @@ export default function Dashboard() {
     if (!m.includes(cur)) m.unshift(cur)
     return m
   }, [txns])
-  const [month, setMonth] = useState(null)
-  const activeMonth = month || months[0] || currentMonthKey()
+  // The month lives in the address (?month=2026-11), so Details → back returns to the same month.
+  const [params, setParams] = useSearchParams()
+  const activeMonth = resolveMonth(params.get('month'), months) || months[0] || currentMonthKey()
+  const setMonth = (m) => setParams(m === months[0] ? {} : { month: m }, { replace: true })
   const prevMonth = addMonths(activeMonth, -1)
 
   if (accounts === null || txns === null) return <Spinner />
@@ -68,7 +72,7 @@ export default function Dashboard() {
   const recent = monthActivity(txns, activeMonth, 6)
   const transferCount = findTransferCandidates(txns, { dayTolerance: 2 }).length
 
-  const expenseDelta = prevExpenses > 0 ? Math.round(((expenses - prevExpenses) / prevExpenses) * 100) : null
+  const spendTrend = spendingTrend(expenses, prevExpenses)
 
   return (
     <>
@@ -106,7 +110,7 @@ export default function Dashboard() {
           {/* This month at a glance: the net result leads, the pieces sit beside it */}
           <div className="card summary mb">
             <div className="lead">
-              <span className="label">Net this month</span>
+              <span className="label">Net {monthPhrase(activeMonth)}</span>
               <span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span>
               <span className="note">Savings rate {rate}%</span>
             </div>
@@ -117,7 +121,7 @@ export default function Dashboard() {
             <div>
               <span className="label"><span className="metric-icon out"><TrendingDown size={15} /></span> Money Out</span>
               <span className="value">{formatPeso(expenses)}</span>
-              {expenseDelta !== null && <span className={`delta ${expenseDelta > 0 ? 'up' : 'down'}`}>{expenseDelta > 0 ? '▲' : '▼'} {Math.abs(expenseDelta)}% vs last month</span>}
+              {spendTrend && <span className={`delta ${spendTrend.direction}`}>{trendLabel(spendTrend, previousMonthLabel(activeMonth))}</span>}
             </div>
             <div>
               <span className="label"><span className="metric-icon"><PiggyBank size={15} /></span> Available balance</span>
@@ -128,9 +132,9 @@ export default function Dashboard() {
 
           <div className="grid cols-2 mb">
             {/* Spending by category */}
-            <Card title="Where your money went" action={<Link className="small" to="/reports">Details</Link>}>
+            <Card title="Where your money went" action={<Link className="small" to={reportsLink(activeMonth)}>Details</Link>}>
               {byCategory.length === 0 ? (
-                <EmptyState title="No spending this month" />
+                <EmptyState title={`No spending ${monthPhrase(activeMonth)}`} />
               ) : (
                 <div className="row" style={{ gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
                   <ChartFrame label="Spending by category" summary={summarizeCategories(byCategory)} style={{ width: 170, height: 170, flex: 'none', position: 'relative' }}>

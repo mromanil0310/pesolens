@@ -1,5 +1,5 @@
 import { describe, it, expect } from '../testkit/expect.js'
-import { parseDate, monthKey, addMonths, daysBetween, isValidYMD, addDaysISO, addMonthsISO, addYearsISO, lastDayOfMonth } from '../lib/format.js'
+import { parseDate, monthKey, addMonths, daysBetween, isValidYMD, addDaysISO, addMonthsISO, addYearsISO, lastDayOfMonth, formatMonth, monthPhrase, previousMonthLabel } from '../lib/format.js'
 
 describe('date parsing across statement formats', () => {
   it('parses ISO', () => expect(parseDate('2026-03-05')).toBe('2026-03-05'))
@@ -66,4 +66,26 @@ describe('month helpers', () => {
     expect(addMonths('2026-12', 1)).toBe('2027-01')
   })
   it('daysBetween', () => expect(daysBetween('2026-03-01', '2026-03-05')).toBe(4))
+})
+
+describe('monthPhrase — "this month" only ever means the current month (F4)', () => {
+  it('is "this month" for the current month', () => {
+    expect(monthPhrase('2026-12', '2026-12')).toBe('this month')
+  })
+  it('names any other month, past or future, in full', () => {
+    expect(monthPhrase('2026-11', '2026-12')).toBe(`in ${formatMonth('2026-11')}`)
+    expect(monthPhrase('2025-12', '2026-12')).toBe(`in ${formatMonth('2025-12')}`)  // same month, a year ago
+    expect(monthPhrase('2027-01', '2026-12')).toBe(`in ${formatMonth('2027-01')}`)
+  })
+})
+
+describe('previousMonthLabel — "last month" is only true for the current month (F4)', () => {
+  it('is "last month" when viewing the current month', () => {
+    expect(previousMonthLabel('2026-12', '2026-12')).toBe('last month')
+    expect(previousMonthLabel('2027-01', '2027-01')).toBe('last month')   // across the year boundary
+  })
+  it('names the month before when viewing any other month', () => {
+    expect(previousMonthLabel('2026-11', '2026-12')).toBe(formatMonth('2026-10'))
+    expect(previousMonthLabel('2026-01', '2026-12')).toBe(formatMonth('2025-12'))
+  })
 })

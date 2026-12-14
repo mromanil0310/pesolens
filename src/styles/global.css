@@ -250,6 +250,7 @@ h2.card-title { letter-spacing: normal; }
 .stat .delta { font-size: var(--fs-caption); font-weight: 600; }
 .delta.up { color: var(--warn); }
 .delta.down { color: var(--good); }
+.delta.flat, .delta.same { color: var(--muted); }
 .value.pos { color: var(--good); }
 .value.neg { color: var(--danger); }
 

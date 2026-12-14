@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
 } from 'recharts'
@@ -16,6 +17,7 @@ import { creditCardsOwing } from '../lib/budgets.js'
 import { accountBalance } from '../db/db.js'
 import { formatPeso, formatPesoCompact, toPesos } from '../lib/money.js'
 import { formatMonth, currentMonthKey, todayISO } from '../lib/format.js'
+import { parseReportRange, rangeMonth, dashboardLink } from '../lib/monthLinks.js'
 import { exportRowsCSV, exportReportExcel } from '../lib/exportData.js'
 import { Card, Button, Field, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
 import { summarizeTrend } from '../lib/chartSummary.js'
@@ -32,8 +34,11 @@ export default function Reports() {
 
   const allMonths = useMemo(() => availableMonths(txns || []).reverse(), [txns])
   const defaultFrom = allMonths[0] ? `${allMonths[0]}-01` : `${currentMonthKey()}-01`
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  // A range in the address (e.g. from the Dashboard's Details link) is where the page starts.
+  const [params] = useSearchParams()
+  const [start] = useState(() => parseReportRange(`?${params.toString()}`))
+  const [from, setFrom] = useState(start.from || '')
+  const [to, setTo] = useState(start.to || '')
 
   const rangeFrom = from || defaultFrom
   const rangeTo = to || todayISO()
@@ -104,11 +109,17 @@ export default function Reports() {
   }
 
   const maxCat = byCat[0]?.amount || 1
+  // Arrived from the Dashboard for one month and still looking at exactly that month: offer the way back.
+  const backMonth = start.from ? rangeMonth(rangeFrom, rangeTo) : null
 
   return (
     <>
       <div className="page-head row between wrap">
-        <div><h1>Reports</h1><p>{rangeFrom} to {rangeTo}</p></div>
+        <div>
+          <h1>Reports</h1>
+          <p>{rangeFrom} to {rangeTo}</p>
+          {backMonth && <Link className="link-btn small" to={dashboardLink(backMonth)}>← Back to Dashboard, {formatMonth(backMonth)}</Link>}
+        </div>
         <div className="row wrap" style={{ gap: 8 }}>
           <Button variant="ghost" onClick={exportCSV}><Download size={16} /> CSV</Button>
           <Button variant="ghost" onClick={exportExcel}><FileSpreadsheet size={16} /> Excel</Button>

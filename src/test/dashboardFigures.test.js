@@ -1,7 +1,7 @@
 import { describe, it, expect } from '../testkit/expect.js'
 import {
   categoriesWithOther, OTHER_CATEGORIES, monthEndISO, balanceAsOf, monthActivity,
-  uncategorizedSpending, categorizeLink,
+  uncategorizedSpending, categorizeLink, spendingTrend, trendLabel,
 } from '../lib/dashboardFigures.js'
 import { transactionsLink, parseTransactionFilters } from '../lib/txnFilters.js'
 import { spendingByCategory, totalExpenses, inMonth } from '../lib/analytics.js'
@@ -275,5 +275,58 @@ describe('categorizeLink — Dashboard to Transactions for a month', () => {
   it('covers a leap-year February to its 29th', () => {
     const link = categorizeLink('2028-02')
     expect(parseTransactionFilters(link.slice(link.indexOf('?'))).to).toBe('2028-02-29')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// F5 — an unchanged Money Out must not look like it went up or down
+// ---------------------------------------------------------------------------
+describe('spendingTrend / trendLabel — "no change" is not an increase or a decrease', () => {
+  const label = (now, before, vs = 'last month') => trendLabel(spendingTrend(now, before), vs)
+
+  it('identical spending reads "Same as last month", with no arrow and no percentage', () => {
+    expect(spendingTrend(2838300, 2838300)).toEqual({ direction: 'same', pct: 0 })
+    expect(label(2838300, 2838300)).toBe('Same as last month')
+  })
+
+  it('a change that rounds to 0% reads "About the same", never "▼ 0%" or "▲ 0%"', () => {
+    expect(spendingTrend(100200, 100000).direction).toBe('flat')   // +0.2%
+    expect(spendingTrend(99800, 100000).direction).toBe('flat')    // -0.2%
+    expect(label(100200, 100000)).toBe('About the same as last month')
+  })
+
+  it('real increases and decreases keep their arrow and rounded percentage', () => {
+    expect(spendingTrend(112000, 100000)).toEqual({ direction: 'up', pct: 12 })
+    expect(label(112000, 100000)).toBe('▲ 12% vs last month')
+    expect(spendingTrend(88000, 100000)).toEqual({ direction: 'down', pct: 12 })
+    expect(label(88000, 100000)).toBe('▼ 12% vs last month')
+  })
+
+  it('is exactly the old percentage: Math.round of the signed ratio, then its size', () => {
+    for (const [now, before] of [[175, 200], [225, 200], [101, 100], [150, 1000], [1000, 150]]) {
+      const old = Math.round(((now - before) / before) * 100)
+      const t = spendingTrend(now, before)
+      expect(t.pct).toBe(Math.abs(old))
+      expect(t.direction).toBe(old > 0 ? 'up' : 'down')
+    }
+  })
+
+  it('no arrow ever sits next to a 0%', () => {
+    for (let now = 9900; now <= 10100; now += 7) {
+      const text = label(now, 10000)
+      expect(/[▲▼]/.test(text) && /\b0%/.test(text)).toBe(false)
+    }
+  })
+
+  it('has nothing to compare against when last month had no spending', () => {
+    expect(spendingTrend(5000, 0)).toBe(null)
+    expect(spendingTrend(5000, undefined)).toBe(null)
+    expect(spendingTrend(0, 0)).toBe(null)
+    expect(trendLabel(null, 'last month')).toBe('')
+  })
+
+  it('compares against the named month when it is not "last month"', () => {
+    expect(label(112000, 100000, 'Oct 2026')).toBe('▲ 12% vs Oct 2026')
+    expect(label(100000, 100000, 'Oct 2026')).toBe('Same as Oct 2026')
   })
 })

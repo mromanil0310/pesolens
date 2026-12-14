@@ -87,6 +87,19 @@ export function currentMonthKey() {
 }
 
 /** Return YYYY-MM for the month `n` months before the given month key. */
+/**
+ * How to refer to a month in a sentence: "this month" only for the current month, otherwise its name
+ * ("in November 2026"), so a label can never describe the wrong month.
+ */
+export function monthPhrase(key, now = currentMonthKey()) {
+  return key === now ? 'this month' : `in ${formatMonth(key)}`
+}
+
+/** The month before `key`, as it should read in a comparison: "last month" only when `key` is the current month. */
+export function previousMonthLabel(key, now = currentMonthKey()) {
+  return key === now ? 'last month' : formatMonth(addMonths(key, -1))
+}
+
 export function addMonths(key, n) {
   const [y, m] = key.split('-').map(Number)
   const d = new Date(y, m - 1 + n, 1)

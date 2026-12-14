@@ -1,4 +1,5 @@
 import { describe, it, expect } from '../testkit/expect.js'
+import { formatMonth } from '../lib/format.js'
 import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, spendingByCategory,
   incomeByCategory, monthlyTrend, inMonth, buildInsights,
@@ -71,7 +72,7 @@ describe('buildInsights — recurring commitments', () => {
     { originalAmount: 100000, monthlyDue: 20000, monthsPaid: 5 }, // paid off
   ]
   const accounts = [{ id: 1, type: 'credit', openingBalance: 300000 }]
-  const texts = (extras) => buildInsights(month, '2026-12', '2026-11', subs, extras).map((i) => i.text)
+  const texts = (extras) => buildInsights(month, '2026-12', '2026-11', subs, { currentMonth: '2026-12', ...extras }).map((i) => i.text)
 
   it('names subscriptions as recurring subscription payments', () => {
     expect(texts({}).some((t) => t.includes('2 recurring subscription payments') && t.includes('a month'))).toBe(true)
@@ -96,5 +97,61 @@ describe('buildInsights — recurring commitments', () => {
   it('leaves the lines out when there is nothing to report', () => {
     const all = texts({ policies: [], loans: [], accounts: [] })
     expect(all.some((t) => t.includes('insurance') || t.includes('loan'))).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// F4 — the wording follows the month being viewed, not today's date
+// ---------------------------------------------------------------------------
+describe('buildInsights — wording matches the month being viewed (F4)', () => {
+  const data = [
+    { date: '2026-11-01', amount: 5000000, type: 'income', category: 'Salary' },
+    { date: '2026-11-05', amount: -300000, type: 'expense', category: 'Groceries' },
+    { date: '2026-11-06', amount: -100000, type: 'expense', category: 'Utilities' },
+    { date: '2026-10-01', amount: 5000000, type: 'income', category: 'Salary' },
+    { date: '2026-10-05', amount: -100000, type: 'expense', category: 'Groceries' },
+    { date: '2026-10-06', amount: -200000, type: 'expense', category: 'Utilities' },
+  ]
+  const subs = [{ amount: 150000, frequency: 'monthly', status: 'confirmed' }]
+  const policies = [{ startDate: '2026-05-10', frequency: 'monthly', premiumAmount: 100000 }]
+  const loans = [{ originalAmount: 1000000, monthlyDue: 50000, monthsPaid: 0 }]
+  const run = (view, prev, now) => buildInsights(data, view, prev, subs, { currentMonth: now, month: view, policies, loans, accounts: [], txns: data }).map((i) => i.text)
+  const NOV = formatMonth('2026-11'), OCT = formatMonth('2026-10')
+
+  it('the current month keeps its familiar "this month" / "last month" sentences', () => {
+    const t = run('2026-11', '2026-10', '2026-11')
+    expect(t).toContain('You spent ₱2,000.00 more on Groceries than last month.')
+    expect(t).toContain('Your Utilities spending went down by 50% this month — nice.')
+    expect(t).toContain('You saved 92% of your income this month. Keep it up!')
+    expect(t).toContain('Your biggest expense this month is Groceries at ₱3,000.00.')
+    expect(t).toContain('You have 1 insurance policy with ₱1,000.00 due this month.')
+  })
+
+  it('a past month never says "this month" or "last month" about itself', () => {
+    const t = run('2026-11', '2026-10', '2026-12')          // viewing November, today is December
+    const bad = t.filter((x) => /this month|last month/.test(x) && !x.startsWith('Right now'))
+    expect(bad).toEqual([])
+    expect(t).toContain(`You spent ₱2,000.00 more on Groceries than in ${OCT}.`)
+    expect(t).toContain(`You saved 92% of your income in ${NOV}.`)
+    expect(t).toContain(`Your biggest expense in ${NOV} was Groceries at ₱3,000.00.`)
+    expect(t).toContain(`You have 1 insurance policy with ₱1,000.00 due in ${NOV}.`)
+  })
+
+  it('a past month does not carry the forward-looking "Keep it up!"', () => {
+    expect(run('2026-11', '2026-10', '2026-12').some((x) => x.includes('Keep it up'))).toBe(false)
+  })
+
+  it('facts that are true only today say "Right now", so they cannot be read as that month\'s', () => {
+    const t = run('2026-11', '2026-10', '2026-12')
+    expect(t).toContain('Right now, you have 1 recurring subscription payment totaling about ₱1,500.00 a month.')
+    expect(t.some((x) => x.startsWith('Right now, you have 1 loan'))).toBe(true)
+    // …while the current month reads exactly as before
+    const now = run('2026-12', '2026-11', '2026-12')
+    expect(now.some((x) => x.startsWith('Right now'))).toBe(false)
+  })
+
+  it('does not change a single figure — only the words around it', () => {
+    const figures = (arr) => arr.map((x) => (x.match(/₱[\d,.]+|\d+%/g) || []).join('|'))
+    expect(figures(run('2026-11', '2026-10', '2026-12'))).toEqual(figures(run('2026-11', '2026-10', '2026-11')))
   })
 })
