@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
@@ -34,11 +34,14 @@ export default function Reports() {
 
   const allMonths = useMemo(() => availableMonths(txns || []).reverse(), [txns])
   const defaultFrom = allMonths[0] ? `${allMonths[0]}-01` : `${currentMonthKey()}-01`
-  // A range in the address (e.g. from the Dashboard's Details link) is where the page starts.
+  // A range in the address (e.g. from the Dashboard's Details link) sets the page's range, on arrival
+  // and whenever the address changes. Editing the date boxes afterwards only changes this page.
   const [params] = useSearchParams()
-  const [start] = useState(() => parseReportRange(`?${params.toString()}`))
-  const [from, setFrom] = useState(start.from || '')
-  const [to, setTo] = useState(start.to || '')
+  const query = params.toString()
+  const urlRange = useMemo(() => parseReportRange(`?${query}`), [query])
+  const [from, setFrom] = useState(urlRange.from || '')
+  const [to, setTo] = useState(urlRange.to || '')
+  useEffect(() => { setFrom(urlRange.from || ''); setTo(urlRange.to || '') }, [urlRange])
 
   const rangeFrom = from || defaultFrom
   const rangeTo = to || todayISO()
@@ -110,7 +113,7 @@ export default function Reports() {
 
   const maxCat = byCat[0]?.amount || 1
   // Arrived from the Dashboard for one month and still looking at exactly that month: offer the way back.
-  const backMonth = start.from ? rangeMonth(rangeFrom, rangeTo) : null
+  const backMonth = urlRange.from ? rangeMonth(rangeFrom, rangeTo) : null
 
   return (
     <>
@@ -184,13 +187,14 @@ export default function Reports() {
         </div>
       </div>
 
+      <p className="muted small mb">Your recurring payments are shown as of today. They don't change with the dates above.</p>
       <div className="grid cols-2">
         <Card title="Recurring subscription payments">
           {confirmedSubs.length === 0 ? (
             <p className="muted small">No confirmed recurring payments yet. Check the Subscriptions page.</p>
           ) : (
             <>
-              <div className="row between mb"><span className="muted small">Due this month</span><b>{formatPeso(Math.round(recurringMonthly))}</b></div>
+              <div className="row between mb"><span className="muted small">Monthly cost</span><b>{formatPeso(Math.round(recurringMonthly))}</b></div>
               <div className="row between"><span className="muted small">Per year</span><b>{formatPeso(recurringAnnual)}</b></div>
               <div className="divider" />
               {confirmedSubs.map((s) => (
@@ -224,7 +228,7 @@ export default function Reports() {
             <p className="muted small">No loans or credit-card balances right now. Check the Loans &amp; Cards page.</p>
           ) : (
             <>
-              <div className="row between mb"><span className="muted small">Due this month</span><b>{formatPeso(Math.round(debtDue))}</b></div>
+              <div className="row between mb"><span className="muted small">Loan payments + card balances</span><b>{formatPeso(Math.round(debtDue))}</b></div>
               <div className="row between"><span className="muted small">Total remaining</span><b>{formatPeso(Math.round(debtRemaining))}</b></div>
               <div className="divider" />
               {activeLoans.map((l) => (
