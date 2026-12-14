@@ -8,7 +8,7 @@ import { formatPeso } from './money.js'
 import { totalMonthlyCost } from './subscriptions.js'
 import { totalDueInMonth } from './insurance.js'
 import { isPaidOff, totalMonthlyDue } from './loans.js'
-import { creditCardsOwing } from './budgets.js'
+import { cardsOwing } from './ledger.js'
 
 export function isTransfer(t) {
   return t.type === 'transfer' || !!t.transferGroupId
@@ -176,7 +176,7 @@ export function buildInsights(txns, thisKey, prevKey, subscriptions = [], extras
 
   // Loans and credit cards — loan installments plus what the cards currently owe.
   const activeLoans = (extras.loans || []).filter((l) => !isPaidOff(l))
-  const cards = creditCardsOwing(extras.accounts, extras.txns)
+  const cards = cardsOwing(extras.accounts, extras.txns)
   if (activeLoans.length > 0 || cards.count > 0) {
     const parts = []
     if (activeLoans.length > 0) parts.push(`${activeLoans.length} loan${activeLoans.length > 1 ? 's' : ''}`)

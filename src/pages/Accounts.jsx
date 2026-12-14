@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins, Merge, Repeat, Shield } from 'lucide-react'
-import { db, createAccount, accountBalance, isLiability, ACCOUNT_TYPES } from '../db/db.js'
+import { db, createAccount, ACCOUNT_TYPES } from '../db/db.js'
+import { isLiability, balances, assetTotal, liabilityTotal, groupByAccount } from '../lib/ledger.js'
 import { deleteAccountWithTransactions } from '../db/transferService.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, useToast, useMeta } from '../state/store.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
@@ -31,27 +32,21 @@ export default function Accounts() {
     return findAccountMergeCandidates(accounts || []).filter((g) => !dismissedSet.has(groupId(g))).length
   }, [accounts, dismissedMergeIds])
 
-  const txnsByAccount = useMemo(() => {
-    const map = new Map()
-    for (const t of txns || []) {
-      if (!map.has(t.accountId)) map.set(t.accountId, [])
-      map.get(t.accountId).push(t)
-    }
-    return map
-  }, [txns])
+  const txnsByAccount = useMemo(() => groupByAccount(txns), [txns])
 
   if (accounts === null || txns === null || subscriptions === null || insurancePolicies === null || loans === null) return <Spinner />
 
+  const balanceOf = balances(accounts, txns)
   const withBalances = accounts.map((a) => ({
     ...a,
-    balance: accountBalance(a, txnsByAccount.get(a.id) || []),
+    balance: balanceOf.get(a.id),
     count: (txnsByAccount.get(a.id) || []).length,
   }))
 
   const assets = withBalances.filter((a) => !isLiability(a.type))
   const liabilities = withBalances.filter((a) => isLiability(a.type))
-  const totalAssets = assets.reduce((s, a) => s + a.balance, 0)
-  const totalLiabilities = liabilities.reduce((s, a) => s + a.balance, 0)
+  const totalAssets = assetTotal(accounts, txns)
+  const totalLiabilities = liabilityTotal(accounts, txns)
   const netWorth = totalAssets - totalLiabilities
 
   // Credit cards are managed on the Loans & Credit Cards page now, not here —

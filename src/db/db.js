@@ -1,5 +1,10 @@
 import Dexie from 'dexie'
 import { generateUid } from '../lib/identity.js'
+import { isLiability, accountBalance } from '../lib/ledger.js'
+
+// Balance logic lives in lib/ledger.js — the one place balances and totals are computed. Re-exported here so
+// existing `import { accountBalance } from '../db/db.js'` call sites and tests keep working.
+export { isLiability, accountBalance }
 
 // PesoLens local database. Everything lives in the browser's IndexedDB on the
 // user's own device. No data ever leaves the device unless the user explicitly
@@ -111,10 +116,6 @@ export const ACCOUNT_TYPES = [
   { value: 'other', label: 'Other', group: 'asset' },
 ]
 
-export function isLiability(type) {
-  return type === 'credit' || type === 'loan'
-}
-
 export async function createAccount(data) {
   return db.accounts.add({
     name: data.name,
@@ -128,22 +129,6 @@ export async function createAccount(data) {
     archived: 0,
     createdAt: Date.now(),
   })
-}
-
-/**
- * Compute an account's current balance from its opening balance plus the net
- * of all its transactions. For asset accounts, money-in increases the balance.
- * For liability accounts (credit cards / loans), a positive stored balance
- * represents the amount OWED: money-out (a purchase, negative amount) increases
- * what you owe, and money-in (a payment, positive amount) reduces it.
- */
-export function accountBalance(account, txns) {
-  const net = txns.reduce((acc, t) => acc + (t.amount || 0), 0)
-  if (isLiability(account.type)) {
-    // opening = amount currently owed. Purchases add to debt, payments reduce.
-    return (account.openingBalance || 0) - net
-  }
-  return (account.openingBalance || 0) + net
 }
 
 // ---- Meta (settings) key/value store --------------------------------------

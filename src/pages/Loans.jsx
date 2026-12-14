@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { HandCoins, CreditCard, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTriangle, Wallet } from 'lucide-react'
-import { db, dedupeHash, createAccount, accountBalance } from '../db/db.js'
+import { db, dedupeHash, createAccount } from '../db/db.js'
+import { accountBalance, groupByAccount, cardsOwing, openingBalanceFor } from '../lib/ledger.js'
 import { deriveType } from '../lib/categorize.js'
 import { transferLegs, MANUAL_TRANSFER_PREFIX, deleteAccountWithTransactions } from '../db/transferService.js'
 import { useLoans, useAccounts, useTransactions, useToast } from '../state/store.jsx'
@@ -22,14 +23,7 @@ export default function Loans() {
   const [editingCard, setEditingCard] = useState(null) // account object or 'new'
   const [payingCard, setPayingCard] = useState(null)
 
-  const txnsByAccount = useMemo(() => {
-    const map = new Map()
-    for (const t of txns || []) {
-      if (!map.has(t.accountId)) map.set(t.accountId, [])
-      map.get(t.accountId).push(t)
-    }
-    return map
-  }, [txns])
+  const txnsByAccount = useMemo(() => groupByAccount(txns), [txns])
 
   const rows = useMemo(() => {
     if (!loans) return []
@@ -50,7 +44,7 @@ export default function Loans() {
 
   if (loans === null || accounts === null || txns === null) return <Spinner />
 
-  const cardsOwed = cardRows.reduce((a, c) => a + Math.max(0, c.balance), 0)
+  const cardsOwed = cardsOwing(accounts, txns).total
   const monthlyDue = totalMonthlyDue(loans) + cardsOwed
   const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0) + cardsOwed
   const loansNeedingAttention = rows.filter((r) => needsAttention(r)).length
@@ -366,8 +360,7 @@ function CreditCardModal({ card, txnsByAccount, onClose, onSaved }) {
   async function save() {
     if (!name.trim()) return toast.push('Enter a name for this card.', 'warn')
     const desiredBalance = toCentavos(owed)
-    const net = (txnsByAccount.get(card?.id) || []).reduce((s, t) => s + (t.amount || 0), 0)
-    const openingBalance = desiredBalance + net // balance = opening - net, so opening = balance + net
+    const openingBalance = openingBalanceFor({ type: 'credit' }, txnsByAccount.get(card?.id) || [], desiredBalance)
     const parsedDueDay = dueDay ? Math.max(1, Math.min(31, Math.round(Number(dueDay)))) : null
     const data = { name: name.trim(), institution: institution.trim(), notes: notes.trim(), openingBalance, dueDay: parsedDueDay }
     if (card) {

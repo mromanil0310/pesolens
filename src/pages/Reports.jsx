@@ -13,8 +13,7 @@ import {
 import { annualizedCost } from '../lib/subscriptions.js'
 import { totalDueInMonth, annualCost, INSURANCE_FREQUENCIES } from '../lib/insurance.js'
 import { isPaidOff, totalMonthlyDue, remainingAmount } from '../lib/loans.js'
-import { creditCardsOwing } from '../lib/budgets.js'
-import { accountBalance } from '../db/db.js'
+import { cardsOwing } from '../lib/ledger.js'
 import { formatPeso, formatPesoCompact, toPesos } from '../lib/money.js'
 import { formatMonth, currentMonthKey, todayISO } from '../lib/format.js'
 import { parseReportRange, rangeMonth, dashboardLink } from '../lib/monthLinks.js'
@@ -81,12 +80,10 @@ export default function Reports() {
 
   // Loans & credit cards — installments plus what the cards currently owe.
   const activeLoans = loans.filter((l) => !isPaidOff(l))
-  const cardsOwing = creditCardsOwing(accounts, txns)
-  const owingCards = accounts.filter((a) => a.type === 'credit')
-    .map((a) => ({ ...a, owed: Math.max(0, accountBalance(a, txns.filter((t) => t.accountId === a.id))) }))
-    .filter((a) => a.owed > 0)
-  const debtDue = totalMonthlyDue(activeLoans) + cardsOwing.total
-  const debtRemaining = activeLoans.reduce((a, l) => a + remainingAmount(l), 0) + cardsOwing.total // same total as the Loans & Cards page
+  const cardDebt = cardsOwing(accounts, txns)
+  const owingCards = cardDebt.cards.map((c) => ({ ...c.account, owed: c.owed }))
+  const debtDue = totalMonthlyDue(activeLoans) + cardDebt.total
+  const debtRemaining = activeLoans.reduce((a, l) => a + remainingAmount(l), 0) + cardDebt.total // same total as the Loans & Cards page
 
   // Year-to-date
   const year = todayISO().slice(0, 4)

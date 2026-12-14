@@ -2,7 +2,7 @@
 // Everything here is derived from the same transactions the reports use, so a
 // figure on the Dashboard can always be traced back to its records.
 
-import { accountBalance, isLiability } from '../db/db.js'
+import { availableFunds } from './ledger.js'
 import { lastDayOfMonth, monthKey } from './format.js'
 import { isTransfer } from './analytics.js'
 import { transactionsLink } from './txnFilters.js'
@@ -51,16 +51,7 @@ export function monthEndISO(key) {
  * so they are left out — as on the Dashboard before this changed.
  */
 export function balanceAsOf(accounts, txns, key) {
-  const cutoff = monthEndISO(key)
-  const byAccount = new Map()
-  for (const t of txns || []) {
-    if (t.date > cutoff) continue
-    if (!byAccount.has(t.accountId)) byAccount.set(t.accountId, [])
-    byAccount.get(t.accountId).push(t)
-  }
-  return (accounts || [])
-    .filter((a) => !isLiability(a.type))
-    .reduce((sum, a) => sum + accountBalance(a, byAccount.get(a.id) || []), 0)
+  return availableFunds(accounts, txns, { asOf: monthEndISO(key) })
 }
 
 /** The latest `limit` transactions dated in a month, newest first (same-day ties: newest entry first). */
