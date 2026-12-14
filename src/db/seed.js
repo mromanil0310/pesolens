@@ -5,6 +5,7 @@
 import { db, createAccount, setMeta, dedupeHash } from './db.js'
 import { currentMonthKey, addMonths } from '../lib/format.js'
 import { suggestCategory, looksLikeTransfer, deriveType } from '../lib/categorize.js'
+import { createLoanReceivable, collectLoan, createExpectedIncome } from './receivableService.js'
 
 const peso = (n) => Math.round(n * 100) // pesos -> centavos
 
@@ -145,6 +146,22 @@ export async function loadSampleData() {
     { type: 'health', name: 'Maxicare HMO', provider: 'Maxicare', policyNumber: '', premiumAmount: peso(850), frequency: 'monthly', startDate: dateOf(m2, 20), accountId: maya, notes: '', isSample: 1, createdAt: Date.now() },
     { type: 'car', name: 'Car Comprehensive Insurance', provider: 'Standard Insurance', policyNumber: '', premiumAmount: peso(18000), frequency: 'annual', startDate: dateOf(m1, 15), accountId: bdo, notes: '', isSample: 1, createdAt: Date.now() },
   ])
+
+  // Receivables: money the sample user is OWED. Created through the real service so the lend/collection rows
+  // are posted exactly as a real user's would be, all flagged isSample so "Remove sample data" takes them away.
+  const lent = await createLoanReceivable({
+    borrower: 'Ana (sample)', amount: peso(5000), dateLent: dateOf(m1, 12), expectedDate: dateOf(addMonths(m0, 1), 12),
+    accountId: bdo, notes: 'Sample loan', isSample: true,
+  })
+  await collectLoan(lent.receivableId, { amount: peso(2000), date: dateOf(m0, 3), accountId: bdo, notes: 'Sample repayment' })
+  await createLoanReceivable({
+    borrower: 'Ben (sample)', amount: peso(1500), dateLent: dateOf(m2, 20), expectedDate: dateOf(m1, 20),
+    accountId: gcash, notes: 'Sample loan, past its date', isSample: true,
+  })
+  await createExpectedIncome({
+    title: '13th Month Pay (sample)', category: '13th Month Pay', expectedAmount: peso(28500),
+    expectedDate: dateOf(m0, 20), accountId: bdo, notes: 'Sample', isSample: true,
+  })
 
   await setMeta('sampleLoaded', true)
 }

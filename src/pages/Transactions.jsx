@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useNavigate } from 'react-router-dom'
+import { isReceivableRow, movementLabel } from '../lib/receivables.js'
 import { parseTransactionFilters } from '../lib/txnFilters.js'
 import { Plus, Search, ReceiptText, Pencil, Trash2, Check, Filter, X, ArrowLeftRight, Copy } from 'lucide-react'
 import TransferReconcile from '../components/TransferReconcile.jsx'
@@ -23,6 +24,18 @@ export default function Transactions() {
   const txns = useTransactions()
   const categories = useCategories()
   const toast = useToast()
+  const navigate = useNavigate()
+
+  // Lent / collected / expected-income rows are managed on the Receivables page: editing one here would
+  // quietly change what a borrower owes. Everything else opens the editor as before.
+  function openEditor(t) {
+    if (isReceivableRow(t)) {
+      toast.push('This belongs to a receivable. Manage it on the Receivables page.')
+      navigate('/receivables')
+      return
+    }
+    setEditing(t)
+  }
 
   // Another page can open this one already filtered (e.g. Dashboard → "Categorize 3").
   const [params] = useSearchParams()
@@ -213,7 +226,7 @@ export default function Transactions() {
                 <ul className="item-list">
                   {visible.map((t) => (
                     <TxnItem key={t.id} t={t} selected={selected.has(t.id)} onToggle={() => toggleRow(t.id)}
-                      onEdit={() => setEditing(t)} accountLabel={accountName.get(t.accountId) || '—'} />
+                      onEdit={() => openEditor(t)} accountLabel={accountName.get(t.accountId) || '—'} />
                   ))}
                 </ul>
               </div>
@@ -236,7 +249,7 @@ export default function Transactions() {
                         </td>
                         <td>
                           {t.type === 'transfer'
-                            ? <Badge tone="transfer">Transfer</Badge>
+                            ? <Badge tone="transfer">{movementLabel(t) || 'Transfer'}</Badge>
                             : <span className="row" style={{ gap: 7 }}><CatDot color={categoryColor(t.category)} /><span className="small">{t.category}</span></span>}
                         </td>
                         <td className="small muted nowrap">{accountName.get(t.accountId) || '—'}</td>
@@ -244,7 +257,7 @@ export default function Transactions() {
                           <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>
                         </td>
                         <td className="nowrap" style={{ textAlign: 'right' }}>
-                          <button className="icon-btn" onClick={() => setEditing(t)} aria-label="Edit"><Pencil size={16} /></button>
+                          <button className="icon-btn" onClick={() => openEditor(t)} aria-label="Edit"><Pencil size={16} /></button>
                         </td>
                       </tr>
                     ))}
@@ -295,7 +308,7 @@ function TxnItem({ t, selected, onToggle, onEdit, accountLabel }) {
         <span className="item-meta">{formatDate(t.date)} · {accountLabel}</span>
         <span className="item-tags">
           {t.type === 'transfer'
-            ? <Badge tone="transfer">Transfer</Badge>
+            ? <Badge tone="transfer">{movementLabel(t) || 'Transfer'}</Badge>
             : <span className="row" style={{ gap: 7 }}><CatDot color={categoryColor(t.category)} /><span className="small">{t.category}</span></span>}
           {!t.reviewed && t.category === 'Uncategorized' && <Badge tone="warn">Needs review</Badge>}
         </span>

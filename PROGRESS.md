@@ -8,11 +8,12 @@ Verification standard: every "works" claim carries the command run and its outpu
 | Field | Value |
 |---|---|
 | Phase | 2 — Data model |
-| Slice | **2A complete, not committed** — one financial-calculation layer (`src/lib/ledger.js`) |
+| Slice | **2B + 3a complete, not committed** — v6 schema with migration gate, and the Receivables module (page, service, rules). 2A is committed as `a87b950`. |
 | Branch | `feat/v1-operating-modes` (nothing pushed or deployed) |
 | Baseline before this work | `npm run verify`: build + bundle scan pass, **453 / 453 tests** pass |
 | After 2A | `npm run verify`: build + bundle scan pass, **485 / 485 tests** pass (453 original untouched + 32 new) |
-| Next step | **2B:** v6 additive schema (`receivables` table, `kind` / `receivableId` / `dueRef` fields and indexes) + the in-app snapshot / reconciliation gate that uses `ledgerSnapshot` / `compareSnapshots` |
+| After 2B + 3a | `npm run verify`: build OK (2117 modules), bundle scan clean, **560 / 560 tests** pass |
+| Next step | **Financial Dues** (Slice 3b): a unified `dues.js` view over subscriptions / insurance / loans payable with explicit payment links and partial payments. Then Slice 4 (append-only voiding, loan principal/interest). |
 
 ## Environment (checked at Phase 1)
 
@@ -69,7 +70,7 @@ Verification standard: every "works" claim carries the command run and its outpu
 
 | # | Issue | Planned slice |
 |---|---|---|
-| 1 | No Receivables concept anywhere | 3 |
+| 1 | No Receivables concept anywhere | **3a — done, uncommitted** |
 | 2 | Balance logic duplicated at 7 call sites | **2A (in progress)** |
 | 3 | Loan remaining comes from a stored `monthsPaid` counter, not payments; no interest split | 4 |
 | 4 | Subscription / insurance "paid" is guessed by amount and date tolerance; no partial payments | 4 |
@@ -77,7 +78,7 @@ Verification standard: every "works" claim carries the command run and its outpu
 | 6 | GCash / Maya share one `ewallet` type | 3 (label only) |
 | 7 | Navigation has 11 entries, spec has 7 | 5 |
 | 8 | No card statement fields (statement balance, minimum due, statement date) | 3 |
-| 9 | Backup and `.peso` transfer do not know new tables (match on `uid`) | 6 |
+| 9 | Backup now carries `receivables`. **`.peso` phone transfer still does not**, and the `receivableId` link would not survive it (ids differ per device; needs a `uid` link). | 6 |
 | 10 | Editing an account's opening balance (Accounts) or a card's "amount owed" (Loans) rewrites the opening balance, so a balance moves with no ledger entry behind it. Should become an adjusting transaction. The sign convention is now in `ledger.openingBalanceFor`; the behaviour is unchanged. | 4 |
 | 11 | `AccountMergeReview` was only re-pointed at the ledger; its modal was not opened in the browser (no duplicate accounts in the sample data). Covered by the 453 existing tests, not by a rendered check. | 2B/6 |
 | 12 | The sample data has no loans, so the Loans-payable path of the shared layer was exercised by unit tests only, not on a populated page. | 3 |
@@ -123,3 +124,57 @@ worth and cards owing. No behaviour change: the existing 453 tests pass untouche
 | Loans-payable figures on a populated page | Needs manual verification (sample data has no loans) |
 | Real-device data, real phone, browser refresh | Needs manual/user verification |
 | Receivables, Financial Dues, append-only voiding, nav regroup, migrations | Not implemented (Slices 2B–6) |
+
+
+## Slice 2B + 3a — v6 schema, migration gate, Receivables (done, uncommitted)
+
+### What changed
+- **v6 schema** (`src/db/db.js`): additive only. A `receivables` table and a `receivableId` index on `transactions`. No existing row is rewritten and no `kind` backfill happens (the ledger treats a missing `kind` as "derive from type").
+- **Migration gate** (`src/db/migrationGate.js`): inside the upgrade, snapshots every balance before and after (`ledgerSnapshot` / `compareSnapshots`). Any difference throws `MigrationGateError`, which aborts the whole IndexedDB version-change transaction, so the database stays at v5 untouched. A success is recorded in `meta.migrationLog`.
+- **Safety copy** (`backupBeforeUpgrade`, called first in `main.jsx` `bootstrap()`): copies every table except `receipts` into a separate `pesolens-premigration` database before the first query. `restorePreMigrationBackup` puts it back. If the copy cannot be made the upgrade still proceeds, because the gate is the real protection.
+- **Receivable rules** (`src/lib/receivables.js`, pure): outstanding, collected, status, validation, summary, `movementLabel`, `isReceivableRow`.
+- **Receivable service** (`src/db/receivableService.js`): lend, collect, create expected income, receive, cancel. Each is one Dexie transaction. Nothing edits or deletes a posted transaction.
+- **Receivables page** (`src/pages/Receivables.jsx`), route `/receivables`, nav entry after Accounts, `useReceivables` hook, sample receivables in `seed.js`.
+- **Kept out of income/expense/transfer logic:** `transfers.js` (never half of a transfer), `duplicates.js` (two equal repayments are not duplicates), Transactions page (edit redirects to Receivables; rows read Lent / Collected), Dashboard recent-activity label, backup (`receivables` is in the table list; a backup without it empties the table on restore so no receivable is left beside older transactions), `clearSampleData`, `deleteAllData`.
+
+### Decisions logged (mine, not asked)
+- **Storage of principal movements:** a lend is `type: 'transfer'`, `kind: 'receivable_disbursement'`; a repayment is `type: 'transfer'`, `kind: 'receivable_collection'`; an income receipt is `type: 'income'`, `kind: 'income'`. `type: 'transfer'` is the legacy value every income, expense, budget and chart calculation already excludes, so principal movements cannot leak into those totals. `kind` carries the precise meaning.
+- **Derived, never stored:** collected, outstanding and status come from the linked rows. The only stored flags are `cancelledAt` and `closedAt` on expected income.
+- **Lending is only from cash/bank accounts** (not cards or loans), and a repayment must be a positive whole-centavo amount no larger than what is owed.
+- **No delete of a receivable that has postings** (append-only). Voiding is Slice 4.
+- **Interest on money lent is not modelled.**
+- **`.peso` phone transfer does not carry receivables** (see issue 9).
+
+### Evidence
+| Check | Command / method | Result |
+|---|---|---|
+| Migration tests red first | `node --test src/test/migration-v6.test.js` before the module existed | `ERR_MODULE_NOT_FOUND` |
+| Migration tests | same, after implementing | 11 / 11 pass, including: gate aborts on an injected amount change and the database is still v5 with identical rows; safety copy; restore after damage; idempotent reopen |
+| Service tests red first | `receivableService.test.js` before the service existed | `ERR_MODULE_NOT_FOUND`; then 25 / 25 pass |
+| Backup tests red first | `receivableBackup.test.js` before `backup.js` knew the table | 3 / 3 failed; then 3 / 3 pass, with the existing 7 backup tests still passing |
+| Rules tests | `receivables.test.js` | 31 / 31 pass |
+| **Sample-data tests** | `sampleReceivables.test.js` | 5 / 5 pass. **Written after the seed change, so they were never seen red.** |
+| Full gate | `npm run verify` from the clean copy | build OK (2117 modules), "No forbidden cloud / OCR / telemetry hosts", **560 tests, 560 pass, 0 fail, 0 skipped** (485 before this slice; 75 new) |
+| **Real cold-start migration** | Rebuilt a genuine v5 database in the browser (7 accounts, 97 transactions, net ₱261,631.00) from a page with no app running, then loaded the app cold | Safety copy made (v5, 10 tables, 7 accounts, 97 transactions, no receipts). `migrationLog`: 5 to 6, `ok: true`, 97 transactions, net 26163100. Every account balance identical to the pre-upgrade figures. |
+| Real flows in the browser | Lent ₱5,000 from BDO Savings, tried a ₱6,000 repayment, repaid ₱2,000, added a ₱28,500 13th month pay, marked it received | ₱6,000 refused ("That is more than is still owed."). Raw IndexedDB arithmetic after each step: BDO 10,680,000 after lend+repay; the pending bonus created no transaction; BDO 13,530,000 after receipt. |
+| Dashboard vs raw books | December | Money In ₱100,980.00 = ₱72,480.00 + ₱28,500.00 bonus. Money Out ₱28,383.00, category rows sum to it, so lent and repaid money is in neither. Available ₱290,185.00 matches raw. |
+| Transactions page | DOM read, then clicked Edit on the lend row | Rows read "Lent", "Collected" and the income receipt. Edit redirected to `#/receivables` with an explanation; no editor opened. |
+| Phone layout 375px | measured | no sideways scroll, one `<h1>`, no off-scale text, no control under 40px, stat cards two-up |
+
+**One test-method problem, found and fixed:** my first browser attempt at a cold start was invalid. The still-running old page reopened the database mid-rebuild, so the upgrade ran on a half-filled database (`txnCount: 0` in the log). The gate itself behaved correctly (before and after matched). The valid run was repeated from a page with no app code.
+
+### Status
+| Deliverable | Status |
+|---|---|
+| v6 additive schema and `receivableId` index | Fully implemented |
+| Migration gate (abort and leave v5 intact) | Fully implemented; tested in Node and verified once on a real browser database |
+| Safety copy and restore functions | Fully implemented. **There is no screen to download or restore the safety copy**; restore is code only. |
+| Receivable rules, service, backup coverage | Fully implemented (tests run and passing) |
+| Receivables page: lend, repay, expected income, receive, cancel | Fully implemented; lend, repay, over-collection refusal, add and receive exercised in the browser. **Cancel and "That is everything" unticked were not clicked in the browser** (unit-tested). |
+| Sample receivables | Fully implemented, 5 tests (written after the code) |
+| Dashboard shows total receivables / upcoming collections (spec §7) | **Not implemented** (Slice 5) |
+| Receivables in Reports | Not implemented (Slice 5) |
+| `.peso` phone transfer carries receivables | Not implemented (Slice 6) |
+| "Loans you lent" vs "Loans Payable" naming on the existing Loans page | Not implemented; the old page is still titled "Loans & Credit Cards" (Slice 5 nav regroup) |
+| Financial Dues, append-only voiding, loan principal/interest | Not implemented (Slices 3b, 4) |
+| Real phone, real device data, a real upgrade of YOUR existing database | Needs manual/user verification |

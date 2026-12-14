@@ -33,6 +33,11 @@ export function useLoans() {
   return useLiveQuery(() => db.loans.toArray(), [], null)
 }
 
+// Money you expect (loans you lent, expected bonuses), newest first. See src/lib/receivables.js.
+export function useReceivables() {
+  return useLiveQuery(() => db.receivables.orderBy('id').reverse().toArray(), [], null)
+}
+
 export function useRules() {
   return useLiveQuery(() => db.rules.toArray(), [], null)
 }

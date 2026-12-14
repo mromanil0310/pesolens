@@ -15,6 +15,7 @@ import {
 } from '../lib/analytics.js'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { formatPeso, formatPesoCompact } from '../lib/money.js'
+import { movementLabel } from '../lib/receivables.js'
 import { formatDate, currentMonthKey, formatMonth, addMonths, monthPhrase, previousMonthLabel } from '../lib/format.js'
 import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
 import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
@@ -200,7 +201,7 @@ export default function Dashboard() {
                 <div key={t.id} className="tx-row">
                   <div>
                     <div className="row-title t-ui">{t.description}</div>
-                    <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? 'Transfer' : t.category}</div>
+                    <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? (movementLabel(t) || 'Transfer') : t.category}</div>
                   </div>
                   <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>
                 </div>

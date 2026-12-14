@@ -17,11 +17,15 @@ export { encrypt, decrypt, checksum }
 
 const MAGIC = 'PESOLENS-BACKUP'
 const FORMAT_VERSION = 1
-const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta', 'insurancePolicies', 'loans']
+const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta', 'insurancePolicies', 'loans', 'receivables']
 // Tables added after FORMAT_VERSION 1 shipped. A backup written before they
 // were included won't have them. It stays restorable (QA-DEF-0005 principle),
 // and restoring it leaves those tables as they are on this device.
-const OPTIONAL_TABLES = new Set(['insurancePolicies', 'loans'])
+const OPTIONAL_TABLES = new Set(['insurancePolicies', 'loans', 'receivables'])
+// Unlike the tables above, a backup WITHOUT one of these means "there were none": restoring it empties the table.
+// Receivables are derived from the transactions linked to them, so leaving today's receivables beside
+// older transactions would make loans read as if nothing had ever been collected.
+const ABSENT_MEANS_EMPTY = new Set(['receivables'])
 /** Deliberately not backed up: photos would make the file too large to open. */
 export const EXCLUDED_TABLES = ['receipts']
 /** `meta` keys that describe THIS device, so a restore never overwrites them. */
@@ -143,8 +147,9 @@ export async function restoreBackup(payload) {
     const mine = await db.meta.bulkGet(DEVICE_LOCAL_META)
     for (const t of TABLES) {
       const rows = payload.data[t]
-      if (rows === undefined) continue
+      if (rows === undefined && !ABSENT_MEANS_EMPTY.has(t)) continue
       await db[t].clear()
+      if (rows === undefined) continue
       if (rows.length) await db[t].bulkAdd(rows)
     }
     for (const [i, key] of DEVICE_LOCAL_META.entries()) {

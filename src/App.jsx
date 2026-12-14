@@ -3,11 +3,12 @@ import { Routes, Route, NavLink, Navigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   LayoutDashboard, ReceiptText, Wallet, Target, Repeat, Shield, HandCoins, BarChart3, Settings as SettingsIcon,
-  MoreHorizontal, PlusCircle, CalendarDays, ScanText, Smartphone, Send,
+  HandHelping as ReceivablesIcon, MoreHorizontal, PlusCircle, CalendarDays, ScanText, Smartphone, Send,
 } from 'lucide-react'
 import Dashboard from './pages/Dashboard.jsx'
 import Transactions from './pages/Transactions.jsx'
 import Accounts from './pages/Accounts.jsx'
+import Receivables from './pages/Receivables.jsx'
 import Budgets from './pages/Budgets.jsx'
 import Subscriptions from './pages/Subscriptions.jsx'
 import Insurance from './pages/Insurance.jsx'
@@ -33,6 +34,7 @@ const DESKTOP_NAV = [
   { to: '/from-phone', label: 'From phone', icon: Smartphone, element: <ImportFromPhone /> },
   { to: '/transactions', label: 'Transactions', short: 'Activity', icon: ReceiptText, element: <Transactions /> },
   { to: '/accounts', label: 'Accounts', icon: Wallet, element: <Accounts /> },
+  { to: '/receivables', label: 'Receivables', icon: ReceivablesIcon, element: <Receivables /> },
   { to: '/budgets', label: 'Budgets', icon: Target, element: <Budgets /> },
   { to: '/subscriptions', label: 'Subscriptions', icon: Repeat, element: <Subscriptions /> },
   { to: '/insurance', label: 'Insurance', icon: Shield, element: <Insurance /> },

@@ -97,6 +97,7 @@ export function findDuplicateGroups(transactions) {
   const buckets = new Map()
   for (const t of all) {
     if (t.isSample) continue
+    if (t.receivableId != null) continue // two ₱500 collections on one day are two real payments, not a duplicate
     const key = duplicateKey(t, all)
     if (!buckets.has(key)) buckets.set(key, [])
     buckets.get(key).push(t)

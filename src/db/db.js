@@ -1,6 +1,7 @@
 import Dexie from 'dexie'
 import { generateUid } from '../lib/identity.js'
 import { isLiability, accountBalance } from '../lib/ledger.js'
+import { runV6Gate } from './migrationGate.js'
 
 // Balance logic lives in lib/ledger.js — the one place balances and totals are computed. Re-exported here so
 // existing `import { accountBalance } from '../db/db.js'` call sites and tests keep working.
@@ -22,7 +23,7 @@ export { isLiability, accountBalance }
  * — against its own isolated, disposable database name instead of duplicating
  * the schema and risking it drifting from what ships.
  */
-export function applySchema(instance) {
+export function applySchema(instance, options = {}) {
   instance.version(1).stores({
     // ++id = auto-increment primary key.
     accounts: '++id, name, institution, type, isSample, archived',
@@ -78,10 +79,21 @@ export function applySchema(instance) {
     receipts: '++id, &uid, status, txnUid, imageHash, createdAt',
   })
 
+  // v6 adds receivables — money the user EXPECTS (loans lent out, expected bonuses) — see src/lib/receivables.js.
+  // Additive only: one new table and one new index (`receivableId`, linking a transaction to the receivable it
+  // belongs to). No existing row is rewritten, and runV6Gate (src/db/migrationGate.js) proves it: it snapshots
+  // every balance before and after, and aborts the whole upgrade if anything differs.
+  instance.version(6).stores({
+    receivables: '++id, &uid, kind, expectedDate, isSample',
+    transactions:
+      '++id, accountId, date, type, category, importBatchId, reviewed, isSample, transferGroupId, dedupeHash, &uid, sourceDeviceId, exportBatchId, receivableId',
+  }).upgrade((trans) => runV6Gate(trans, options.onV6Upgrade))
+
   // Every NEW account/transaction gets a uid automatically, from any insertion
   // path (add, bulkAdd, inside a db.transaction(...) block) — so individual
   // call sites (import commit, manual entry, transfer legs, sample-data seed)
   // never have to remember to set one themselves.
+  instance.receivables.hook('creating', (_primKey, obj) => { if (!obj.uid) obj.uid = generateUid() })
   instance.accounts.hook('creating', (_primKey, obj) => { if (!obj.uid) obj.uid = generateUid() })
   instance.transactions.hook('creating', (_primKey, obj) => { if (!obj.uid) obj.uid = generateUid() })
 
@@ -171,8 +183,9 @@ export function dedupeHash({ accountId, date, amount, description }) {
 
 /** Remove only sample/demo data, leaving the user's real records intact. */
 export async function clearSampleData() {
-  await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, db.loans, async () => {
+  await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, db.loans, db.receivables, async () => {
     await db.transactions.where('isSample').equals(1).delete()
+    await db.receivables.where('isSample').equals(1).delete()
     await db.subscriptions.where('isSample').equals(1).delete()
     await db.insurancePolicies.where('isSample').equals(1).delete()
     await db.loans.where('isSample').equals(1).delete()
@@ -185,7 +198,7 @@ export async function clearSampleData() {
 export async function deleteAllData() {
   await db.transaction(
     'rw',
-    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.loans, db.importBatches, db.meta, db.receipts],
+    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.loans, db.importBatches, db.meta, db.receipts, db.receivables],
     async () => {
       await Promise.all([
         db.accounts.clear(),
@@ -199,6 +212,7 @@ export async function deleteAllData() {
         db.importBatches.clear(),
         db.meta.clear(),
         db.receipts.clear(),
+        db.receivables.clear(),
       ])
     }
   )

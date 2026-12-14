@@ -6,6 +6,7 @@ import { registerServiceWorker } from './lib/swUpdate.js'
 import { ToastProvider } from './state/store.jsx'
 import UpdateBanner from './components/UpdateBanner.jsx'
 import { db, getMeta, setMeta } from './db/db.js'
+import { backupBeforeUpgrade } from './db/migrationGate.js'
 import { defaultCategories } from './lib/categories.js'
 import { applyTheme } from './lib/theme.js'
 import './styles/global.css'
@@ -16,7 +17,14 @@ applyTheme()
 // One-time bootstrap: make sure the default categories exist. Runs before the
 // app renders so pages can rely on categories being present.
 async function bootstrap() {
+  // Before the FIRST database access: if an older database is about to be upgraded, keep a safety copy of it
+  // on this device. If the copy cannot be made (e.g. storage is full) the upgrade still goes ahead, because
+  // the migration gate cancels the whole upgrade if any balance would change.
+  let safetyCopy = null
+  try { safetyCopy = await backupBeforeUpgrade() } catch { /* the gate is the safety net */ }
+
   const count = await db.categories.count()
+  if (safetyCopy) await setMeta('preMigrationBackup', { fromVersion: safetyCopy.fromVersion, takenAt: safetyCopy.takenAt, counts: safetyCopy.counts })
   if (count === 0) {
     await db.categories.bulkAdd(defaultCategories())
   }
