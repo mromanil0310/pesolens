@@ -1,14 +1,16 @@
 import { useState, useMemo } from 'react'
-import { Repeat, Plus, Check, X, Pencil, Trash2, Wallet } from 'lucide-react'
+import { Repeat, Plus, Check, X, Trash2, Wallet } from 'lucide-react'
 import { db } from '../db/db.js'
 import { useTransactions, useSubscriptions, useAccounts, useToast } from '../state/store.jsx'
 import { detectSubscriptions, annualizedCost, totalMonthlyCost, subscriptionDue } from '../lib/subscriptions.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
-import { DueBadge, RecordDueModal } from '../components/DueBits.jsx'
+import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
 
 const FREQ = [['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly'], ['quarterly', 'Every 3 months'], ['semiannual', 'Every 6 months'], ['annual', 'Yearly']]
+
+const freqLabel = (v) => FREQ.find((f) => f[0] === v)?.[1] || v
 
 export default function Subscriptions() {
   const txns = useTransactions()
@@ -36,6 +38,7 @@ export default function Subscriptions() {
   const monthlyTotal = totalMonthlyCost(rows)
   const annualTotal = rows.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
   const needsAttentionCount = rows.filter((r) => r.due && r.due.status !== 'paid').length
+  const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
 
   async function confirm(s) {
     await db.subscriptions.add({
@@ -64,76 +67,29 @@ export default function Subscriptions() {
         </div>
       )}
 
-      {suggestions.length > 0 && (
-        <Card title={<span>Possible subscriptions <Badge tone="warn">{suggestions.length} to review</Badge></span>} className="mb">
-          <p className="small muted" style={{ marginTop: -6 }}>These look recurring. Confirm the real ones — PesoLens won't assume every repeat is a subscription.</p>
-          {suggestions.map((s) => (
-            <div key={`${s.merchantKey}-${s.amount}`} className="suggest-row">
-              <div>
-                <div className="row-title">{s.name}</div>
-                <div className="small muted">{formatPeso(s.amount)} · {FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency} · seen {s.count}× · ~{formatPeso(annualizedCost(s.amount, s.frequency))}/yr</div>
-              </div>
-              <div className="suggest-actions">
-                <Button size="sm" variant="primary" onClick={() => confirm(s)}><Check size={14} /> It's a subscription</Button>
-                <Button size="sm" variant="ghost" onClick={() => ignore(s)}><X size={14} /> No</Button>
-              </div>
-            </div>
-          ))}
-        </Card>
-      )}
-
       <Card title="Your subscriptions">
         {rows.length === 0 ? (
           <EmptyState icon={<Repeat size={24} />} title="No subscriptions tracked yet">
-            {suggestions.length > 0 ? 'Confirm one of the suggestions above, or add a subscription manually.' : 'Import more transactions and PesoLens will spot recurring payments, or add one yourself.'}
+            {suggestions.length > 0 ? 'Confirm one of the suggestions below, or add a subscription manually.' : 'Import more transactions and PesoLens will spot recurring payments, or add one yourself.'}
           </EmptyState>
         ) : (
-          <>
-          <ul className="item-list narrow-only">
+          <div className="grid cols-2">
             {rows.map((s) => (
-              <li key={s.id} className="item item-stack">
-                <div className="item-top">
-                  <span className="item-title">{s.name}{s.isSample ? ' ' : ''}{s.isSample ? <Badge>Sample</Badge> : null}</span>
-                  <span className="amt" style={{ color: s.due ? (s.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(s.amount)}</span>
-                </div>
-                <div className="item-meta">{FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency} · {formatPeso(annualizedCost(s.amount, s.frequency))}/yr</div>
-                {s.due && <div className="item-tags"><DueBadge item={s.due} /></div>}
-                <div className="item-actions">
-                  {s.due && s.due.status !== 'paid' && (
-                    <Button size="sm" variant="ghost" onClick={() => setPayingDue(s)}><Wallet size={14} /> Record payment</Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`}><Pencil size={14} /> Edit</Button>
-                </div>
-              </li>
+              <DueCard key={s.id} name={s.name} onEdit={() => setEditing(s)}
+                after={s.isSample ? <Badge>Sample</Badge> : null}
+                subtitle={s.accountId ? `Paid from ${accountName.get(s.accountId) || 'an account that was removed'}` : null}
+                amount={formatPeso(s.amount)}
+                tone={s.due ? (s.due.status === 'paid' ? 'good' : 'danger') : undefined}
+                amountNote={freqLabel(s.frequency)}
+                detail={`${formatPeso(annualizedCost(s.amount, s.frequency))} per year`}
+                status={s.due ? <DueBadge item={s.due} /> : <span className="small muted">No due date set.</span>}
+                actions={s.due && s.due.status !== 'paid' && (
+                  <Button size="sm" variant="ghost" onClick={() => setPayingDue(s)}>
+                    <Wallet size={14} /> Record payment
+                  </Button>
+                )} />
             ))}
-          </ul>
-          <div className="table-wrap wide-only">
-            <table className="data">
-              <thead><tr><th>Name</th><th>Amount</th><th>Frequency</th><th>Status</th><th>Per year</th><th></th></tr></thead>
-              <tbody>
-                {rows.map((s) => (
-                  <tr key={s.id}>
-                    <td className="row-title">{s.name}{s.isSample ? ' ' : ''}{s.isSample ? <Badge>Sample</Badge> : null}</td>
-                    <td className="amt" style={{ color: s.due ? (s.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(s.amount)}</td>
-                    <td><Badge>{FREQ.find((f) => f[0] === s.frequency)?.[1] || s.frequency}</Badge></td>
-                    <td className="small nowrap">
-                      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                        {s.due ? <DueBadge item={s.due} /> : <span className="muted">—</span>}
-                        {s.due && s.due.status !== 'paid' && (
-                          <Button size="sm" variant="ghost" onClick={() => setPayingDue(s)}>
-                            <Wallet size={14} /> Record payment
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                    <td className="amt">{formatPeso(annualizedCost(s.amount, s.frequency))}</td>
-                    <td style={{ textAlign: 'right' }}><button className="icon-btn" onClick={() => setEditing(s)} aria-label="Edit"><Pencil size={16} /></button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-          </>
         )}
       </Card>
       {cancelled.length > 0 && (
@@ -149,6 +105,24 @@ export default function Subscriptions() {
           ))}
         </Card>
       )}
+      {suggestions.length > 0 && (
+        <Card title={<span>Possible subscriptions <Badge tone="warn">{suggestions.length} to review</Badge></span>} className="mt">
+          <p className="small muted" style={{ marginTop: -6 }}>These look recurring. Confirm the real ones — PesoLens won't assume every repeat is a subscription.</p>
+          {suggestions.map((s) => (
+            <div key={`${s.merchantKey}-${s.amount}`} className="suggest-row">
+              <div>
+                <div className="row-title">{s.name}</div>
+                <div className="small muted">{formatPeso(s.amount)} · {freqLabel(s.frequency)} · seen {s.count}× · ~{formatPeso(annualizedCost(s.amount, s.frequency))}/yr</div>
+              </div>
+              <div className="suggest-actions">
+                <Button size="sm" onClick={() => confirm(s)}><Check size={14} /> It's a subscription</Button>
+                <Button size="sm" variant="ghost" onClick={() => ignore(s)}><X size={14} /> No</Button>
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
+
       <p className="small muted mt">A due date counts as paid when a matching transaction is found — recorded here with Record payment, or from the same merchant at about the same amount. PesoLens only matches, it never invents a payment.</p>
 
       {editing && (

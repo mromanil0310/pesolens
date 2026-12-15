@@ -1,14 +1,48 @@
-// DueBits.jsx — the two pieces every page that shows a due shares: the status badge and the "Record payment"
-// window. One of each, so a Subscriptions page, a Loans page and the Financial Dues page can never word or
-// save a payment differently.
+// DueBits.jsx — the pieces every page that shows a due shares: the status badge, the "Record payment" window, and
+// the card an item sits in. One of each, so a Subscriptions page, an Insurance page, a Loans page and the Financial
+// Dues page can never word, save or lay out a payment differently.
 import { useState } from 'react'
-import { CalendarClock, CheckCircle2, AlertTriangle, CircleDashed } from 'lucide-react'
+import { CalendarClock, CheckCircle2, AlertTriangle, CircleDashed, Pencil } from 'lucide-react'
 import { recordDuePayment, DueError } from '../db/dueService.js'
 import { useToast } from '../state/store.jsx'
 import { isLiability } from '../lib/ledger.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
-import { Button, Field, Modal, Badge } from './ui.jsx'
+import { Button, Field, Modal, Badge, Card } from './ui.jsx'
+
+/**
+ * One item on Subscriptions, Insurance or Loans & Cards, always in this order:
+ *   name (+ a pencil to edit it) · who or where · the amount, with a short note beside it · one line of detail ·
+ *   the due badge on the left and the actions on the right · any closing notes.
+ * `tone` colours the amount: 'good' (settled or fine) or 'danger' (needs attention); leave it out for no colour.
+ * Everything but `name`, `amount` and `onEdit` is optional, so a card never shows an empty row.
+ */
+export function DueCard({ name, before, after, subtitle, amount, tone, amountNote, detail, status, actions, notes, onEdit }) {
+  const color = tone === 'good' ? 'var(--good)' : tone === 'danger' ? 'var(--danger)' : undefined
+  return (
+    <Card>
+      <div className="row between">
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {before}<span className="row-title">{name}</span>{after}
+        </div>
+        <button className="icon-btn" onClick={onEdit} aria-label={`Edit ${name}`}><Pencil size={16} /></button>
+      </div>
+      {subtitle && <div className="small muted mt-sm">{subtitle}</div>}
+      <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
+        <span className="value sm" style={{ color }}>{amount}</span>
+        {amountNote && <span className="small muted">{amountNote}</span>}
+      </div>
+      {detail && <div className="small muted mt-sm">{detail}</div>}
+      {(status || actions) && (
+        <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
+          {status || <span />}
+          {actions && <div className="row" style={{ gap: 6 }}>{actions}</div>}
+        </div>
+      )}
+      {(notes || []).filter(Boolean).map((n, i) => <div key={i} className="small muted mt-sm">{n}</div>)}
+    </Card>
+  )
+}
 
 /**
  * Paid / Overdue / Part paid / Due, from a due item (see src/lib/dues.js).

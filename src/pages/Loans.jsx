@@ -8,7 +8,7 @@ import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, n
 import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { cardStatus } from '../lib/creditCards.js'
 import { buildDueItems, cardDueItem, summarizeDues } from '../lib/dues.js'
-import { DueBadge, RecordDueModal } from '../components/DueBits.jsx'
+import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
@@ -94,28 +94,23 @@ export default function Loans() {
           </EmptyState>
         ) : (
           <div className="grid cols-2">
-            {rows.map((r) => (
-              <Card key={r.id}>
-                <div className="row between">
-                  <span className="row-title">{r.name}</span>
-                  <button className="icon-btn" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
-                </div>
-                {r.lender && <div className="small muted mt-sm">{r.lender}</div>}
-                <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ color: needsAttention(r) ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(r.remaining)}</span>
-                  <span className="small muted">remaining · {formatPeso(r.monthlyDue)}/mo</span>
-                </div>
-                <div className="small muted mt-sm">{r.installmentsPaid} installment{r.installmentsPaid === 1 ? '' : 's'} paid{r.monthsLeft ? ` · ${r.monthsLeft} to go` : ''}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</div>
-                <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
-                  {r.paidOff ? (
+            {rows.map((r) => {
+              const last = lastLoanPayment(r, txns)
+              return (
+                <DueCard key={r.id} name={r.name} onEdit={() => setEditing(r)}
+                  subtitle={r.lender}
+                  amount={formatPeso(r.remaining)} tone={needsAttention(r) ? 'danger' : 'good'}
+                  amountNote={`remaining · ${formatPeso(r.monthlyDue)}/mo`}
+                  detail={`${r.installmentsPaid} installment${r.installmentsPaid === 1 ? '' : 's'} paid${r.monthsLeft ? ` · ${r.monthsLeft} to go` : ''}${r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}`}
+                  status={r.paidOff ? (
                     <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid off</Badge>
                   ) : r.dueItem && r.due ? (
                     <DueBadge item={r.dueItem} />
                   ) : (
                     <span className="small muted">No due date set.</span>
                   )}
-                  {!r.paidOff && (
-                    <div className="row" style={{ gap: 6 }}>
+                  actions={!r.paidOff && (
+                    <>
                       {r.due && (
                         <Button size="sm" variant="ghost" onClick={() => setAdjusting(r)}>
                           <Pencil size={14} /> Adjust
@@ -126,17 +121,14 @@ export default function Loans() {
                           <Wallet size={14} /> Record payment
                         </Button>
                       )}
-                    </div>
+                    </>
                   )}
-                </div>
-                {r.due && installmentFor(r, r.due) !== r.monthlyDue && (
-                  <div className="small muted mt-sm">This installment was adjusted to {formatPeso(installmentFor(r, r.due))}.</div>
-                )}
-                {lastLoanPayment(r, txns) && (
-                  <div className="small muted mt-sm">Last payment {formatPeso(Math.abs(lastLoanPayment(r, txns).amount))} on {formatDate(lastLoanPayment(r, txns).date)}.</div>
-                )}
-              </Card>
-            ))}
+                  notes={[
+                    r.due && installmentFor(r, r.due) !== r.monthlyDue && `This installment was adjusted to ${formatPeso(installmentFor(r, r.due))}.`,
+                    last && `Last payment ${formatPeso(Math.abs(last.amount))} on ${formatDate(last.date)}.`,
+                  ]} />
+              )
+            })}
           </div>
         )}
       </Card>
@@ -151,34 +143,21 @@ export default function Loans() {
         ) : (
           <div className="grid cols-2">
             {cardRows.map((c) => (
-              <Card key={c.id}>
-                <div className="row between">
-                  <span className="row-title">{c.name}</span>
-                  <button className="icon-btn" onClick={() => setEditingCard(c)} aria-label="Edit"><Pencil size={16} /></button>
-                </div>
-                {c.institution && <div className="small muted mt-sm">{c.institution}</div>}
-                <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ color: (c.status === 'due' || c.status === 'overdue') ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(Math.max(0, c.balance))}</span>
-                  <span className="small muted">owed</span>
-                </div>
-                <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
-                  {c.status === 'none' || !c.item ? (
-                    <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> No balance owed</Badge>
-                  ) : (
-                    <DueBadge item={c.item} />
-                  )}
-                  {c.item && c.item.status !== 'paid' && (
-                    <Button size="sm" variant="ghost" onClick={() => setPayingCard(c)}>
-                      <Wallet size={14} /> Record payment
-                    </Button>
-                  )}
-                </div>
-                {c.item?.statementDate && (
-                  <div className="small muted mt-sm">
-                    Statement {formatDate(c.item.statementDate)}: {formatPeso(c.item.amount)}{c.item.minimumDue ? ` · minimum ${formatPeso(c.item.minimumDue)}` : ''}.
-                  </div>
+              <DueCard key={c.id} name={c.name} onEdit={() => setEditingCard(c)}
+                subtitle={c.institution}
+                amount={formatPeso(Math.max(0, c.balance))} tone={(c.status === 'due' || c.status === 'overdue') ? 'danger' : 'good'}
+                amountNote="owed"
+                status={c.status === 'none' || !c.item ? (
+                  <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> No balance owed</Badge>
+                ) : (
+                  <DueBadge item={c.item} />
                 )}
-              </Card>
+                actions={c.item && c.item.status !== 'paid' && (
+                  <Button size="sm" variant="ghost" onClick={() => setPayingCard(c)}>
+                    <Wallet size={14} /> Record payment
+                  </Button>
+                )}
+                notes={[c.item?.statementDate && `Statement ${formatDate(c.item.statementDate)}: ${formatPeso(c.item.amount)}${c.item.minimumDue ? ` · minimum ${formatPeso(c.item.minimumDue)}` : ''}.`]} />
             ))}
           </div>
         )}

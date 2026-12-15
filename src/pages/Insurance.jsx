@@ -7,7 +7,7 @@ import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO, currentMonthKey } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
-import { DueBadge, RecordDueModal } from '../components/DueBits.jsx'
+import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
 
 const TYPE_TONE = { life: 'teal', health: 'good', car: 'navy', other: '' }
 const typeLabel = (v) => INSURANCE_TYPES.find((t) => t.value === v)?.label || v
@@ -63,44 +63,24 @@ export default function Insurance() {
         ) : (
           <div className="grid cols-2">
             {rows.map((r) => (
-              <Card key={r.id}>
-                <div className="row between">
-                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                    <Badge tone={TYPE_TONE[r.type] ?? ''}>{typeLabel(r.type)}</Badge>
-                    <span className="row-title">{r.name}</span>
-                  </div>
-                  <button className="icon-btn" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
-                </div>
-                {(r.provider || r.policyNumber) && (
-                  <div className="small muted mt-sm">
-                    {r.provider}{r.provider && r.policyNumber ? ' · ' : ''}{r.policyNumber ? `Policy #${r.policyNumber}` : ''}
-                  </div>
+              <DueCard key={r.id} name={r.name} onEdit={() => setEditing(r)}
+                before={<Badge tone={TYPE_TONE[r.type] ?? ''}>{typeLabel(r.type)}</Badge>}
+                subtitle={(r.provider || r.policyNumber) && `${r.provider || ''}${r.provider && r.policyNumber ? ' · ' : ''}${r.policyNumber ? `Policy #${r.policyNumber}` : ''}`}
+                amount={formatPeso(r.due?.amount ?? r.premiumAmount)}
+                tone={r.due ? (r.due.status === 'paid' ? 'good' : 'danger') : undefined}
+                amountNote={`${freqLabel(r.frequency)}${r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}`}
+                status={r.due ? <DueBadge item={r.due} /> : <span className="small muted">No due dates yet.</span>}
+                actions={r.due && r.due.status !== 'paid' && (
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => setAdjusting({ policy: r, due: r.due })}>
+                      <Pencil size={14} /> Adjust
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setPayingDue({ policy: r, due: r.due })}>
+                      <Wallet size={14} /> Record payment
+                    </Button>
+                  </>
                 )}
-                <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                  <span className="value sm" style={{ color: r.due ? (r.due.status === 'paid' ? 'var(--good)' : 'var(--danger)') : undefined }}>{formatPeso(r.due?.amount ?? r.premiumAmount)}</span>
-                  <span className="small muted">{freqLabel(r.frequency)}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</span>
-                </div>
-                <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
-                  {r.due ? (
-                    <DueBadge item={r.due} />
-                  ) : <span className="small muted">No due dates yet.</span>}
-                  {r.due && r.due.status !== 'paid' && (
-                    <div className="row" style={{ gap: 6 }}>
-                      <Button size="sm" variant="ghost" onClick={() => setAdjusting({ policy: r, due: r.due })}>
-                        <Pencil size={14} /> Adjust
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setPayingDue({ policy: r, due: r.due })}>
-                        <Wallet size={14} /> Record payment
-                      </Button>
-                    </div>
-                  )}
-                </div>
-                {r.due?.transaction && (
-                  <div className="small muted mt-sm">
-                    Matched to "{r.due.transaction.description}" on {formatDate(r.due.transaction.date)}.
-                  </div>
-                )}
-              </Card>
+                notes={[r.due?.transaction && `Matched to "${r.due.transaction.description}" on ${formatDate(r.due.transaction.date)}.`]} />
             ))}
           </div>
         )}

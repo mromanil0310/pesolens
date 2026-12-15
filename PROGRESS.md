@@ -8,7 +8,7 @@ Verification standard: every "works" claim carries the command run and its outpu
 | Field | Value |
 |---|---|
 | Phase | 2 — Data model |
-| Slice | **3b-ii complete, not committed** — a loan's installments paid is derived from its payments (v7, gated). 3b-i (Financial Dues) is `42f29fa`; 2B + 3a (v6 schema, migration gate, Receivables) is `82a557a`; 2A is `a87b950`. |
+| Slice | **3b-ii complete** (`b13893b`); a UI consistency pass on Subscriptions / Insurance / Loans & Cards follows it (not committed) — a loan's installments paid is derived from its payments (v7, gated). 3b-i (Financial Dues) is `42f29fa`; 2B + 3a (v6 schema, migration gate, Receivables) is `82a557a`; 2A is `a87b950`. |
 | Branch | `feat/v1-operating-modes` (nothing pushed or deployed) |
 | Baseline before this work | `npm run verify`: build + bundle scan pass, **453 / 453 tests** pass |
 | After 2A | `npm run verify`: build + bundle scan pass, **485 / 485 tests** pass (453 original untouched + 32 new) |
@@ -309,3 +309,13 @@ tracking began, with every existing loan's figures preserved by an upgrade that 
 | Dashboard / Reports / Accounts on `dues.js`, nav regroup, "Loans Payable" naming | Not implemented (Slice 5) |
 | `.peso` and backup coverage of the due-link fields | Partly: backup restore of loans covered; `.peso` does not carry them (Slice 6) |
 | Real phone, your own existing database | Needs manual / user verification |
+
+## UI pass — one card layout for Subscriptions, Insurance and Loans & Cards (done, uncommitted)
+
+The Loans page set the format: three summary cards, then a titled section holding a two-column grid of small item cards (name and edit pencil, a subtitle, the amount with a note, one line of detail, the due badge with its actions, closing notes), then a footnote. Subscriptions had a table on desktop and a separate list on phones; Insurance and Loans had hand-built copies of the same card.
+
+- **One component:** `DueCard` in `src/components/DueBits.jsx`, used by all three pages (Loans uses it twice, for loans and for credit cards). A page can no longer drift from the others.
+- **Subscriptions:** table and phone list removed; each subscription is a card showing who paid, amount, frequency, per-year cost, due badge and Record payment. "Your subscriptions" now comes before "Possible subscriptions", and the suggestion buttons are no longer filled teal (twenty of them broke the one-primary-button rule).
+- **No logic changed:** every handler, query and calculation is the one that was there; only markup moved.
+- **Evidence:** `src/test/dueCards.test.js` has 13 source-level checks (they read the page source, as the other page guards do). They were seen failing before the change: 8 of 11 failed at first, and the 2 later ordering/teal checks were checked against the committed file and would fail on it. `npm run verify` from the clean copy: build OK, bundle scan clean, **732 / 732 tests** (721 before). Rendered at 1280px and 375px in dark and light: no sideways scroll, no control under 40px, text only at the 12/14/16/20px scale, one `<h1>` per page; the edit pencil and Record payment windows open and close on all three pages.
+- **NOT RUN — requires a real phone:** touch feel and Safari behaviour.
