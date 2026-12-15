@@ -7,6 +7,7 @@ import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
 import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
+import DuesTabs from '../components/DuesTabs.jsx'
 
 const FREQ = [['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly'], ['quarterly', 'Every 3 months'], ['semiannual', 'Every 6 months'], ['annual', 'Yearly']]
 
@@ -54,6 +55,7 @@ export default function Subscriptions() {
 
   return (
     <>
+      <DuesTabs />
       <div className="page-head row between wrap">
         <div><h1>Subscriptions</h1><p>Recurring payments PesoLens found, plus ones you add yourself.</p></div>
         <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add manually</Button>

@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { HandCoins, CreditCard, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTriangle, Wallet } from 'lucide-react'
-import { db, createAccount } from '../db/db.js'
+import { db, createAccount, ACCOUNT_TYPES } from '../db/db.js'
 import { accountBalance, groupByAccount, cardsOwing, openingBalanceFor } from '../lib/ledger.js'
 import { deleteAccountWithTransactions } from '../db/transferService.js'
 import { useLoans, useAccounts, useTransactions, useToast } from '../state/store.jsx'
@@ -9,9 +9,15 @@ import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { cardStatus } from '../lib/creditCards.js'
 import { buildDueItems, cardDueItem, summarizeDues } from '../lib/dues.js'
 import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
+import DuesTabs from '../components/DuesTabs.jsx'
+import AccountModal from '../components/AccountModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+
+// A debt that was added as an account (type "Loan / Debt") is no longer on Accounts, which holds only money you
+// have. It is listed here, with the other things you owe, and edited with the same form.
+const DEBT_TYPES = ACCOUNT_TYPES.filter((t) => t.value === 'loan')
 
 export default function Loans() {
   const loans = useLoans()
@@ -23,6 +29,7 @@ export default function Loans() {
   const [adjusting, setAdjusting] = useState(null) // a loan row
   const [editingCard, setEditingCard] = useState(null) // account object or 'new'
   const [payingCard, setPayingCard] = useState(null)
+  const [editingDebt, setEditingDebt] = useState(null) // a loan-type account
 
   const txnsByAccount = useMemo(() => groupByAccount(txns), [txns])
 
@@ -42,6 +49,11 @@ export default function Loans() {
       const balance = accountBalance(a, accTxns)
       return { ...a, balance, ...cardStatus(balance, accTxns, a.dueDay), item: cardDueItem(a, balance, accTxns) }
     })
+  }, [accounts, txnsByAccount])
+
+  const debtRows = useMemo(() => {
+    if (!accounts) return []
+    return accounts.filter((a) => a.type === 'loan').map((a) => ({ ...a, balance: accountBalance(a, txnsByAccount.get(a.id) || []) }))
   }, [accounts, txnsByAccount])
 
   if (loans === null || accounts === null || txns === null) return <Spinner />
@@ -70,6 +82,7 @@ export default function Loans() {
 
   return (
     <>
+      <DuesTabs />
       <div className="page-head row between wrap">
         <div><h1>Loans &amp; Credit Cards</h1><p>Personal loans, auto loans, credit cards and other debts.</p></div>
         <div className="row" style={{ gap: 8 }}>
@@ -164,6 +177,22 @@ export default function Loans() {
       </Card>
       <p className="small muted mt">A credit card's amount owed is edited directly — it varies month to month with how the card is used — and recording a payment there marks it paid for that month.</p>
 
+      {debtRows.length > 0 && (
+        <>
+          <Card title="Other debts" className="mt">
+            <div className="grid cols-2">
+              {debtRows.map((a) => (
+                <DueCard key={a.id} name={a.name} onEdit={() => setEditingDebt(a)}
+                  subtitle={a.institution}
+                  amount={formatPeso(Math.max(0, a.balance))} tone={a.balance > 0 ? 'danger' : 'good'}
+                  amountNote="owed" />
+              ))}
+            </div>
+          </Card>
+          <p className="small muted mt">These were added as accounts. They are kept here, with what else you owe, and not on Accounts.</p>
+        </>
+      )}
+
       {editing && (
         <LoanModal loan={editing === 'new' ? null : editing} accounts={accounts}
           onClose={() => setEditing(null)}
@@ -187,6 +216,11 @@ export default function Loans() {
             setAdjusting(null)
             toast.push('Amount for this installment updated.', 'good')
           }} />
+      )}
+      {editingDebt && (
+        <AccountModal account={editingDebt} types={DEBT_TYPES}
+          onClose={() => setEditingDebt(null)}
+          onSaved={(msg) => { setEditingDebt(null); toast.push(msg, 'good') }} />
       )}
       {editingCard && (
         <CreditCardModal card={editingCard === 'new' ? null : editingCard} txnsByAccount={txnsByAccount}

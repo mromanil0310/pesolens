@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Routes, Route, NavLink, Navigate } from 'react-router-dom'
+import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   LayoutDashboard, ReceiptText, Wallet, Target, Repeat, Shield, HandCoins, BarChart3, Settings as SettingsIcon,
@@ -38,9 +38,9 @@ const DESKTOP_NAV = [
   { to: '/receivables', label: 'Receivables', icon: ReceivablesIcon, element: <Receivables /> },
   { to: '/dues', label: 'Financial Dues', icon: CalendarClock, element: <Dues /> },
   { to: '/budgets', label: 'Budgets', icon: Target, element: <Budgets /> },
-  { to: '/subscriptions', label: 'Subscriptions', icon: Repeat, element: <Subscriptions /> },
-  { to: '/insurance', label: 'Insurance', icon: Shield, element: <Insurance /> },
-  { to: '/loans', label: 'Loans & Cards', icon: HandCoins, element: <Loans /> },
+  { to: '/subscriptions', parent: '/dues', label: 'Subscriptions', icon: Repeat, element: <Subscriptions /> },
+  { to: '/insurance', parent: '/dues', label: 'Insurance', icon: Shield, element: <Insurance /> },
+  { to: '/loans', parent: '/dues', label: 'Loans & Cards', icon: HandCoins, element: <Loans /> },
   { to: '/reports', label: 'Reports', icon: BarChart3, element: <Reports /> },
   { to: '/settings', label: 'Settings', icon: SettingsIcon, element: <SettingsPage /> },
 ]
@@ -58,8 +58,14 @@ const PRIMARY = ['/dashboard', '/transactions', '/receipts', '/accounts']
 
 const navClass = ({ isActive }) => (isActive ? 'active' : '')
 
+// Entries with a `parent` have routes but no sidebar row of their own; they are reached through the parent. The
+// parent stays lit while you are on one of them.
+const topLevel = (nav) => nav.filter((n) => !n.parent)
+const parentActive = (n, nav, pathname) => nav.some((c) => c.parent === n.to && pathname.startsWith(c.to))
+
 export default function App() {
   const [moreOpen, setMoreOpen] = useState(false)
+  const { pathname } = useLocation()
   // undefined while loading, '' when the user hasn't chosen yet.
   const mode = useLiveQuery(() => getMeta(MODE_KEY, ''), [])
 
@@ -82,8 +88,8 @@ export default function App() {
             </div>
           </div>
           <nav className="nav">
-            {nav.map((n) => (
-              <NavLink key={n.to} to={n.to} className={navClass}>
+            {topLevel(nav).map((n) => (
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => navClass({ isActive: isActive || parentActive(n, nav, pathname) })}>
                 <n.icon size={18} /> {n.label}
               </NavLink>
             ))}
@@ -111,8 +117,8 @@ export default function App() {
 
       {moreOpen && !mobile && (
         <div className="more-sheet">
-          {nav.filter((n) => !PRIMARY.includes(n.to)).map((n) => (
-            <NavLink key={n.to} to={n.to} onClick={() => setMoreOpen(false)} className={navClass}>
+          {topLevel(nav).filter((n) => !PRIMARY.includes(n.to)).map((n) => (
+            <NavLink key={n.to} to={n.to} onClick={() => setMoreOpen(false)} className={({ isActive }) => navClass({ isActive: isActive || parentActive(n, nav, pathname) })}>
               <n.icon size={20} /> {n.label}
             </NavLink>
           ))}

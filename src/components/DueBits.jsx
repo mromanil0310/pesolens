@@ -15,7 +15,8 @@ import { Button, Field, Modal, Badge, Card } from './ui.jsx'
  *   name (+ a pencil to edit it) · who or where · the amount, with a short note beside it · one line of detail ·
  *   the due badge on the left and the actions on the right · any closing notes.
  * `tone` colours the amount: 'good' (settled or fine) or 'danger' (needs attention); leave it out for no colour.
- * Everything but `name`, `amount` and `onEdit` is optional, so a card never shows an empty row.
+ * Everything but `name` and `amount` is optional, so a card never shows an empty row. Without `onEdit` there is no
+ * pencil (a receivable is never edited, only paid).
  */
 export function DueCard({ name, before, after, subtitle, amount, tone, amountNote, detail, status, actions, notes, onEdit }) {
   const color = tone === 'good' ? 'var(--good)' : tone === 'danger' ? 'var(--danger)' : undefined
@@ -25,7 +26,7 @@ export function DueCard({ name, before, after, subtitle, amount, tone, amountNot
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {before}<span className="row-title">{name}</span>{after}
         </div>
-        <button className="icon-btn" onClick={onEdit} aria-label={`Edit ${name}`}><Pencil size={16} /></button>
+        {onEdit && <button className="icon-btn" onClick={onEdit} aria-label={`Edit ${name}`}><Pencil size={16} /></button>}
       </div>
       {subtitle && <div className="small muted mt-sm">{subtitle}</div>}
       <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>

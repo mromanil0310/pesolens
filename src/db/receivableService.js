@@ -38,6 +38,22 @@ async function requireAssetAccount(accountId) {
   return account
 }
 
+/**
+ * The account a receivable's money goes into: the one it is assigned to — where a loan was lent from, or where
+ * expected income will arrive. A repayment or receipt is always linked to it. `requestedId` is only a check: leave
+ * it out, or pass the same account; naming a different one is refused, so nothing can post somewhere else.
+ */
+async function assignedAccount(receivable, requestedId) {
+  const account = receivable.accountId == null ? null : await db.accounts.get(receivable.accountId)
+  if (!account || account.archived || isLiability(account.type)) {
+    throw new ReceivableError('The account this is assigned to is no longer available. Restore it, then record the payment.')
+  }
+  if (requestedId != null && requestedId !== account.id) {
+    throw new ReceivableError(`This goes into ${account.name}, the account it is assigned to.`)
+  }
+  return account
+}
+
 async function ensureCategory(name, kind) {
   if (!(await db.categories.where('name').equals(name).first())) {
     await db.categories.add({ name, kind, system: 0, createdAt: Date.now() })
@@ -90,18 +106,21 @@ export async function createLoanReceivable({ borrower, amount, dateLent, expecte
   })
 }
 
-/** Record money coming back from a borrower: raises `accountId` and lowers what is owed. Not income. */
+/**
+ * Record money coming back from a borrower: raises the account the loan is assigned to and lowers what is owed.
+ * Not income. (`accountId` may be left out; see assignedAccount.)
+ */
 export async function collectLoan(receivableId, { amount, date, accountId, notes = '' }) {
   return db.transaction('rw', db.receivables, db.transactions, db.categories, db.accounts, async () => {
     const r = await loadReceivable(receivableId, KIND_LOAN)
     const problem = collectionError(r, await rowsFor(receivableId), amount)
     if (problem) throw new ReceivableError(problem)
     requireDate(date, 'collection')
-    await requireAssetAccount(accountId)
+    const account = await assignedAccount(r, accountId)
     await ensureCategory(COLLECTION_CATEGORY, 'transfer')
     const transactionId = await db.transactions.add(transactionRow({
       date, amount, description: `Collected from ${r.borrower}`, category: COLLECTION_CATEGORY,
-      type: 'transfer', kind: KIND_COLLECTION, receivableId, accountId, notes, isSample: r.isSample,
+      type: 'transfer', kind: KIND_COLLECTION, receivableId, accountId: account.id, notes, isSample: r.isSample,
     }))
     return { transactionId }
   })
@@ -127,7 +146,8 @@ export async function createExpectedIncome({ title, category, expectedAmount, ex
 }
 
 /**
- * Record money that has actually arrived. It raises `accountId` and IS income. `final` says "that is
+ * Record money that has actually arrived. It raises the account it is assigned to and IS income (`accountId` may
+ * be left out; see assignedAccount). `final` says "that is
  * everything I'll get" (the default when the amount covers what was still expected); it settles the item
  * even if the actual amount differs from the expected one.
  */
@@ -139,11 +159,11 @@ export async function receiveIncome(receivableId, { amount, date, accountId, not
     const owed = outstanding(r, await rowsFor(receivableId))
     if (r.closedAt || owed <= 0) throw new ReceivableError('This has already been received.')
     requireDate(date, 'received')
-    await requireAssetAccount(accountId)
+    const account = await assignedAccount(r, accountId)
     await ensureCategory(r.category, 'income')
     const transactionId = await db.transactions.add(transactionRow({
       date, amount, description: `${r.title} received`, category: r.category, type: 'income',
-      kind: 'income', receivableId, accountId, notes, isSample: r.isSample,
+      kind: 'income', receivableId, accountId: account.id, notes, isSample: r.isSample,
     }))
     const closes = final === undefined ? amount >= owed : !!final
     if (closes) await db.receivables.update(receivableId, { closedAt: date })

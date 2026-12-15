@@ -3,17 +3,18 @@
 // actual payment, and a due is never "paid" without one. All the arithmetic lives in src/lib/dues.js; every
 // payment goes through src/db/dueService.js.
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { CalendarClock, Wallet } from 'lucide-react'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, useToast } from '../state/store.jsx'
 import { formatPeso } from '../lib/money.js'
 import { formatDate, todayISO, addDaysISO } from '../lib/format.js'
 import { accountBalance, groupByAccount } from '../lib/ledger.js'
 import { buildDueItems, summarizeDues, calendarGroups, KIND_LABEL, KINDS, KIND_SUBSCRIPTION, KIND_INSURANCE, KIND_CARD, KIND_LOAN } from '../lib/dues.js'
-import { Card, Button, EmptyState, Spinner } from '../components/ui.jsx'
-import { DueBadge, RecordDueModal } from '../components/DueBits.jsx'
+import { Card, Button, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
+import DuesTabs from '../components/DuesTabs.jsx'
 
-// Where each kind of due is added and edited.
+// Where each kind of due is added and edited — the only three places Financial Dues links to.
 const MANAGE = {
   [KIND_SUBSCRIPTION]: { to: '/subscriptions', label: 'Manage subscriptions' },
   [KIND_INSURANCE]: { to: '/insurance', label: 'Manage insurance' },
@@ -29,6 +30,7 @@ export default function Dues() {
   const policies = useInsurancePolicies()
   const loans = useLoans()
   const toast = useToast()
+  const navigate = useNavigate()
   const [paying, setPaying] = useState(null) // a due item
 
   const today = todayISO()
@@ -48,8 +50,30 @@ export default function Dues() {
   const groups = calendarGroups(items, { from: today, to: addDaysISO(today, CALENDAR_DAYS) })
   const nothing = items.length === 0
 
+  // One due, as the same card Insurance uses. The pencil opens the page where that kind of due is edited.
+  const dueCard = (i, { undated = false } = {}) => (
+    <DueCard key={i.key} name={i.name} onEdit={() => navigate(MANAGE[i.kind].to)}
+      before={<Badge>{KIND_LABEL[i.kind]}</Badge>}
+      subtitle={undated ? 'No due date yet. Add a due day to see it on the calendar.' : (i.minimumDue ? `Minimum ${formatPeso(i.minimumDue)}` : null)}
+      amount={formatPeso(i.remaining)} tone={i.status === 'overdue' ? 'danger' : undefined}
+      amountNote={i.paid > 0 ? `of ${formatPeso(i.amount)} · ${formatPeso(i.paid)} paid` : 'to pay'}
+      status={undated ? null : <DueBadge item={i} />}
+      actions={<Button size="sm" variant="ghost" onClick={() => setPaying(i)}><Wallet size={14} /> Record payment</Button>}
+      notes={[i.payments.length > 0 && (
+        <details>
+          <summary>Payments ({i.payments.length})</summary>
+          <ul className="item-list">
+            {[...i.payments].sort((a, b) => (a.date < b.date ? 1 : -1)).map((t) => (
+              <li key={t.id} className="item-meta">{formatDate(t.date)} · {formatPeso(Math.abs(t.amount))}</li>
+            ))}
+          </ul>
+        </details>
+      )]} />
+  )
+
   return (
     <>
+      <DuesTabs />
       <div className="page-head row between wrap">
         <div>
           <h1>Financial Dues</h1>
@@ -72,68 +96,28 @@ export default function Dues() {
         </Card>
       ) : (
         <Card title="Payment calendar" className="mb">
-          {groups.length === 0 ? <p className="muted">Nothing left to pay in the next {CALENDAR_DAYS} days.</p> : groups.map((g) => (
-            <section key={g.date} aria-label={formatDate(g.date)}>
-              <h3 className="small muted" style={{ margin: '12px 0 4px' }}>{formatDate(g.date)}{g.overdue ? ' · overdue' : g.date === today ? ' · today' : ''}</h3>
-              <ul className="item-list">
-                {g.items.map((i) => (
-                  <li key={i.key} className="item item-stack">
-                    <span className="item-top">
-                      <span className="item-title">{i.name}</span>
-                      <span className="amt">{formatPeso(i.remaining)}</span>
-                    </span>
-                    <span className="item-meta">
-                      {KIND_LABEL[i.kind]}{i.minimumDue ? ` · minimum ${formatPeso(i.minimumDue)}` : ''}{i.paid > 0 ? ` · ${formatPeso(i.paid)} paid so far` : ''}
-                    </span>
-                    <span className="item-tags"><DueBadge item={i} /></span>
-                    <span className="item-actions">
-                      <Button size="sm" variant="ghost" onClick={() => setPaying(i)}><Wallet size={14} /> Record payment</Button>
-                    </span>
-                    {i.payments.length > 0 && (
-                      <details className="small">
-                        <summary>Payments ({i.payments.length})</summary>
-                        <ul className="item-list">
-                          {[...i.payments].sort((a, b) => (a.date < b.date ? 1 : -1)).map((t) => (
-                            <li key={t.id} className="item-meta">{formatDate(t.date)} · {formatPeso(Math.abs(t.amount))}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+          {groups.length === 0
+            ? <p className="muted">Nothing left to pay in the next {CALENDAR_DAYS} days.</p>
+            // Soonest first. Each card's badge says when it is due, or since when it is overdue.
+            : <div className="grid cols-2">{groups.flatMap((g) => g.items).map((i) => dueCard(i))}</div>}
           {items.some((i) => !i.dueDate && i.remaining > 0) && (
             <>
-              <h3 className="small muted" style={{ margin: '12px 0 4px' }}>No due date set</h3>
-              <ul className="item-list">
-                {items.filter((i) => !i.dueDate && i.remaining > 0).map((i) => (
-                  <li key={i.key} className="item item-stack">
-                    <span className="item-top"><span className="item-title">{i.name}</span><span className="amt">{formatPeso(i.remaining)}</span></span>
-                    <span className="item-meta">{KIND_LABEL[i.kind]} · add a due day to see it on the calendar</span>
-                    <span className="item-actions"><Button size="sm" variant="ghost" onClick={() => setPaying(i)}><Wallet size={14} /> Record payment</Button></span>
-                  </li>
-                ))}
-              </ul>
+              <h3 className="small muted" style={{ margin: '16px 0 8px' }}>No due date set</h3>
+              <div className="grid cols-2">{items.filter((i) => !i.dueDate && i.remaining > 0).map((i) => dueCard(i, { undated: true }))}</div>
             </>
           )}
         </Card>
       )}
 
       <Card title="What you still owe, by type" className="mb">
-        <ul className="item-list">
+        <div className="grid cols-2">
           {KINDS.map((k) => (
-            <li key={k} className="item item-stack">
-              <span className="item-top">
-                <span className="item-title">{KIND_LABEL[k]}</span>
-                <span className="amt">{formatPeso(summary.byKind[k].amount)}</span>
-              </span>
-              <span className="item-meta">{summary.byKind[k].count} due{summary.byKind[k].count === 1 ? '' : 's'} still to pay</span>
-              <span className="item-actions"><Link className="btn ghost sm" to={MANAGE[k].to}>{MANAGE[k].label}</Link></span>
-            </li>
+            <DueCard key={k} name={KIND_LABEL[k]}
+              amount={formatPeso(summary.byKind[k].amount)}
+              amountNote={`${summary.byKind[k].count} due${summary.byKind[k].count === 1 ? '' : 's'} still to pay`}
+              actions={<Link className="btn ghost sm" to={MANAGE[k].to}>{MANAGE[k].label}</Link>} />
           ))}
-        </ul>
+        </div>
       </Card>
 
       {paying && (

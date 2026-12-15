@@ -8,6 +8,7 @@ import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO, currentMonthKey } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
 import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
+import DuesTabs from '../components/DuesTabs.jsx'
 
 const TYPE_TONE = { life: 'teal', health: 'good', car: 'navy', other: '' }
 const typeLabel = (v) => INSURANCE_TYPES.find((t) => t.value === v)?.label || v
@@ -41,6 +42,7 @@ export default function Insurance() {
 
   return (
     <>
+      <DuesTabs />
       <div className="page-head row between wrap">
         <div><h1>Insurance</h1><p>Life, health, car and other policies — with your premiums linked to their monthly dues.</p></div>
         <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add policy</Button>

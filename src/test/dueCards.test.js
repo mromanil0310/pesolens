@@ -30,9 +30,9 @@ describe('the shared DueCard', () => {
 })
 
 describe('every page builds its items from it', () => {
-  it('Loans & Cards: loans and credit cards both use DueCard', () => {
+  it('Loans & Cards: loans, credit cards and debts kept as accounts all use DueCard', () => {
     expect(loans.includes('DueCard')).toBe(true)
-    expect(count(loans, '<DueCard')).toBe(2)
+    expect(count(loans, '<DueCard')).toBe(3)
   })
 
   it('Subscriptions and Insurance use DueCard once each', () => {

@@ -111,10 +111,11 @@ describe('collecting a loan', () => {
     return { owed: outstanding(r, txns), status: receivableStatus(r, txns, today), collected: collectedAmount(r, txns), txns }
   }
 
-  it('a partial collection brings money into the chosen account and lowers what is owed', async () => {
-    const { bank, receivableId } = await lent()
-    await collectLoan(receivableId, { amount: 300000, date: '2026-12-10', accountId: bank })
-    expect(await balanceOf(bank)).toBe(300000)
+  it('a partial collection brings money back into the account the loan is assigned to and lowers what is owed', async () => {
+    const { cash, bank, receivableId } = await lent()
+    await collectLoan(receivableId, { amount: 300000, date: '2026-12-10', accountId: cash })
+    expect(await balanceOf(cash)).toBe(4300000)
+    expect(await balanceOf(bank)).toBe(0)
     const s = await state(receivableId)
     expect(s.owed).toBe(700000)
     expect(s.collected).toBe(300000)
@@ -122,37 +123,37 @@ describe('collecting a loan', () => {
   })
 
   it('collecting principal is NOT income', async () => {
-    const { bank, receivableId } = await lent()
-    await collectLoan(receivableId, { amount: 300000, date: '2026-12-10', accountId: bank })
+    const { cash, receivableId } = await lent()
+    await collectLoan(receivableId, { amount: 300000, date: '2026-12-10', accountId: cash })
     const { txns } = await books()
     expect(totalIncome(txns)).toBe(0)
     expect(incomeByCategory(txns)).toEqual([])
   })
 
   it('collects in full over several payments; the loan then reads Fully Collected', async () => {
-    const { bank, receivableId } = await lent()
-    await collectLoan(receivableId, { amount: 400000, date: '2026-12-05', accountId: bank })
-    await collectLoan(receivableId, { amount: 600000, date: '2026-12-20', accountId: bank })
+    const { cash, receivableId } = await lent()
+    await collectLoan(receivableId, { amount: 400000, date: '2026-12-05', accountId: cash })
+    await collectLoan(receivableId, { amount: 600000, date: '2026-12-20', accountId: cash })
     const s = await state(receivableId, '2027-02-01')
     expect(s.owed).toBe(0)
     expect(s.status).toBe('collected')
-    expect(await balanceOf(bank)).toBe(1000000)
+    expect(await balanceOf(cash)).toBe(5000000)   // every peso is back where it came from
   })
 
   it('refuses to collect more than is owed, zero, negative or fractional amounts, and a loan already settled', async () => {
-    const { bank, receivableId } = await lent()
-    await rejects(() => collectLoan(receivableId, { amount: 1000001, date: '2026-12-10', accountId: bank }), 'more than')
-    await rejects(() => collectLoan(receivableId, { amount: 0, date: '2026-12-10', accountId: bank }))
-    await rejects(() => collectLoan(receivableId, { amount: 1.5, date: '2026-12-10', accountId: bank }))
-    await collectLoan(receivableId, { amount: 1000000, date: '2026-12-10', accountId: bank })
-    await rejects(() => collectLoan(receivableId, { amount: 1, date: '2026-12-11', accountId: bank }), 'already')
+    const { cash, receivableId } = await lent()
+    await rejects(() => collectLoan(receivableId, { amount: 1000001, date: '2026-12-10', accountId: cash }), 'more than')
+    await rejects(() => collectLoan(receivableId, { amount: 0, date: '2026-12-10', accountId: cash }))
+    await rejects(() => collectLoan(receivableId, { amount: 1.5, date: '2026-12-10', accountId: cash }))
+    await collectLoan(receivableId, { amount: 1000000, date: '2026-12-10', accountId: cash })
+    await rejects(() => collectLoan(receivableId, { amount: 1, date: '2026-12-11', accountId: cash }), 'already')
     expect(await db.transactions.where('receivableId').equals(receivableId).count()).toBe(2)   // the lend + the one collection
   })
 
-  it('refuses a credit card as the place the money lands, and an unknown receivable', async () => {
+  it('refuses a credit card as the place the money lands (it is not the assigned account), and an unknown receivable', async () => {
     const { receivableId } = await lent()
     const card = await addAccount({ name: 'Card', type: 'credit' })
-    await rejects(() => collectLoan(receivableId, { amount: 100, date: '2026-12-10', accountId: card }), 'cash or bank')
+    await rejects(() => collectLoan(receivableId, { amount: 100, date: '2026-12-10', accountId: card }), 'assigned')
     await rejects(() => collectLoan(424242, { amount: 100, date: '2026-12-10', accountId: 1 }))
   })
 
@@ -162,12 +163,12 @@ describe('collecting a loan', () => {
   })
 
   it('cash plus what is still owed is conserved through lending and collecting (nothing is created or lost)', async () => {
-    const { cash, bank, receivableId } = await lent()
-    await collectLoan(receivableId, { amount: 250000, date: '2026-12-10', accountId: bank })
+    const { cash, receivableId } = await lent()
+    await collectLoan(receivableId, { amount: 250000, date: '2026-12-10', accountId: cash })
     const { accounts, txns } = await books()
     const r = await db.receivables.get(receivableId)
     expect(availableFunds(accounts, txns) + outstanding(r, txns)).toBe(5000000)
-    expect(await balanceOf(cash)).toBe(4000000)
+    expect(await balanceOf(cash)).toBe(4250000)
   })
 })
 
@@ -241,7 +242,7 @@ describe('expected income (13th Month Pay, Performance Bonus)', () => {
     const { receivableId } = await setup()
     const card = await addAccount({ name: 'Card', type: 'credit' })
     await rejects(() => receiveIncome(receivableId, { amount: 0, date: '2026-12-15', accountId: 1 }))
-    await rejects(() => receiveIncome(receivableId, { amount: 100, date: '2026-12-15', accountId: card }), 'cash or bank')
+    await rejects(() => receiveIncome(receivableId, { amount: 100, date: '2026-12-15', accountId: card }), 'assigned')
     const cash = await addAccount({ name: 'Cash', type: 'cash', openingBalance: 100 })
     const { receivableId: loanId } = await createLoanReceivable({ borrower: 'Z', amount: 100, dateLent: '2026-12-01', accountId: cash })
     await rejects(() => cancelExpectedIncome(loanId, '2026-12-02'))
@@ -265,7 +266,7 @@ describe('the page summary, from real data', () => {
     const a = await createLoanReceivable({ borrower: 'Ana', amount: 1000000, dateLent: '2026-12-01', expectedDate: '2026-12-31', accountId: cash })
     await createLoanReceivable({ borrower: 'Ben', amount: 200000, dateLent: '2026-08-01', expectedDate: '2026-10-01', accountId: cash })
     await createExpectedIncome({ title: '13th Month Pay', category: '13th Month Pay', expectedAmount: 3000000, expectedDate: '2026-12-15', accountId: bank })
-    await collectLoan(a.receivableId, { amount: 400000, date: '2026-12-10', accountId: bank })
+    await collectLoan(a.receivableId, { amount: 400000, date: '2026-12-10', accountId: cash })
     const { receivables, txns } = await books()
     const s = summarizeReceivables(receivables, txns, '2026-12-14')
     expect(s.totalOutstanding).toBe(600000 + 200000 + 3000000)

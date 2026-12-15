@@ -15,6 +15,7 @@ import {
   createLoanReceivable, collectLoan, createExpectedIncome, receiveIncome, cancelExpectedIncome, ReceivableError,
 } from '../db/receivableService.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { DueCard } from '../components/DueBits.jsx'
 
 const TONE = {
   pending: 'teal', partial: 'warn', collected: 'good', overdue: 'warn',
@@ -78,13 +79,9 @@ export default function Receivables() {
 
       {summary.byCategory.length > 0 && (
         <Card title="Where it comes from" className="mb">
-          <ul className="item-list">
-            {summary.byCategory.map((c) => (
-              <li key={c.category} className="item item-stack">
-                <span className="item-top"><span className="item-title">{c.category}</span><span className="amt">{formatPeso(c.amount)}</span></span>
-              </li>
-            ))}
-          </ul>
+          {summary.byCategory.map((c) => (
+            <div key={c.category} className="entry-row"><div>{c.category}</div><span className="amt">{formatPeso(c.amount)}</span></div>
+          ))}
         </Card>
       )}
 
@@ -92,44 +89,45 @@ export default function Receivables() {
         {loans.length === 0
           ? <EmptyState title="No loans yet">When you lend money, record it here so you can see who still owes you.</EmptyState>
           : (
-            <ul className="item-list">
+            <div className="grid cols-2">
               {loans.map((r) => {
                 const rows = rowsByReceivable.get(r.id) || []
                 const status = receivableStatus(r, rows, today)
                 const owed = outstanding(r, rows)
+                const collected = collectedAmount(r, rows)
                 const collections = rows.filter((t) => t.kind === KIND_COLLECTION).sort((a, b) => (a.date < b.date ? 1 : -1))
                 return (
-                  <li key={r.id} className="item item-stack">
-                    <span className="item-top">
-                      <span className="item-title">{r.borrower}{r.isSample ? ' ' : ''}{r.isSample ? <Badge>Sample</Badge> : null}</span>
-                      <span className="amt">{formatPeso(owed)}</span>
-                    </span>
-                    <span className="item-meta">
-                      Lent {formatPeso(r.amount)} on {formatDate(r.dateLent)} from {accountName.get(r.accountId) || 'an account'}
-                      {r.expectedDate ? ` · expected back ${formatDate(r.expectedDate)}` : ''}
-                    </span>
-                    <span className="item-tags">
-                      <Badge tone={TONE[status]}>{STATUS_LABEL[status]}</Badge>
-                      {collectedAmount(r, rows) > 0 && <span className="small muted">{formatPeso(collectedAmount(r, rows))} collected</span>}
-                    </span>
-                    {r.notes && <span className="item-meta">{r.notes}</span>}
-                    {collections.length > 0 && (
-                      <details className="small">
-                        <summary>Collection history ({collections.length})</summary>
-                        <ul className="item-list">
-                          {collections.map((t) => (
-                            <li key={t.id} className="item-meta">{formatDate(t.date)} · {formatPeso(t.amount)} into {accountName.get(t.accountId) || 'an account'}</li>
-                          ))}
-                        </ul>
-                      </details>
+                  <DueCard key={r.id} name={r.borrower}
+                    after={r.isSample ? <Badge>Sample</Badge> : null}
+                    subtitle={`Lent ${formatPeso(r.amount)} on ${formatDate(r.dateLent)} from ${accountName.get(r.accountId) || 'an account'}`}
+                    amount={formatPeso(owed)} tone={status === 'collected' ? 'good' : status === 'overdue' ? 'danger' : undefined}
+                    amountNote="still owed"
+                    detail={r.expectedDate ? `Expected back ${formatDate(r.expectedDate)}` : null}
+                    status={(
+                      <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        <Badge tone={TONE[status]}>{STATUS_LABEL[status]}</Badge>
+                        {collected > 0 && <span className="small muted">{formatPeso(collected)} collected</span>}
+                      </span>
                     )}
-                    {owed > 0 && (
-                      <span><Button variant="ghost" onClick={() => setModal({ type: 'collect', receivable: r, owed })}><HandCoins size={16} /> Record repayment</Button></span>
+                    actions={owed > 0 && (
+                      <Button size="sm" variant="ghost" onClick={() => setModal({ type: 'collect', receivable: r, owed })}><HandCoins size={14} /> Record repayment</Button>
                     )}
-                  </li>
+                    notes={[
+                      r.notes,
+                      collections.length > 0 && (
+                        <details>
+                          <summary>Collection history ({collections.length})</summary>
+                          <ul className="item-list">
+                            {collections.map((t) => (
+                              <li key={t.id} className="item-meta">{formatDate(t.date)} · {formatPeso(t.amount)} into {accountName.get(t.accountId) || 'an account'}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      ),
+                    ]} />
                 )
               })}
-            </ul>
+            </div>
           )}
       </Card>
 
@@ -137,46 +135,44 @@ export default function Receivables() {
         {income.length === 0
           ? <EmptyState title="Nothing expected">Add a 13th month pay or bonus you are waiting for. It only counts as income once it is received.</EmptyState>
           : (
-            <ul className="item-list">
+            <div className="grid cols-2">
               {income.map((r) => {
                 const rows = rowsByReceivable.get(r.id) || []
                 const status = receivableStatus(r, rows, today)
                 const owed = outstanding(r, rows)
                 const received = receivedAmount(r, rows)
                 return (
-                  <li key={r.id} className="item item-stack">
-                    <span className="item-top">
-                      <span className="item-title">{r.title}{r.isSample ? ' ' : ''}{r.isSample ? <Badge>Sample</Badge> : null}</span>
-                      <span className="amt">{formatPeso(owed)}</span>
-                    </span>
-                    <span className="item-meta">
-                      Expected {formatPeso(r.expectedAmount)} on {formatDate(r.expectedDate)} into {accountName.get(r.accountId) || 'an account'}
-                    </span>
-                    <span className="item-tags">
-                      <Badge tone={TONE[status]}>{STATUS_LABEL[status]}</Badge>
-                      {received > 0 && <span className="small muted">{formatPeso(received)} received</span>}
-                    </span>
-                    {r.notes && <span className="item-meta">{r.notes}</span>}
-                    {owed > 0 && (
-                      <span className="row wrap" style={{ gap: 8 }}>
-                        <Button variant="ghost" onClick={() => setModal({ type: 'receive', receivable: r, owed })}>Mark received</Button>
-                        <Button variant="ghost" onClick={async () => {
+                  <DueCard key={r.id} name={r.title}
+                    after={r.isSample ? <Badge>Sample</Badge> : null}
+                    subtitle={`Expected ${formatPeso(r.expectedAmount)} on ${formatDate(r.expectedDate)} into ${accountName.get(r.accountId) || 'an account'}`}
+                    amount={formatPeso(owed)} tone={status === 'received' ? 'good' : undefined}
+                    amountNote="still to come"
+                    status={(
+                      <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        <Badge tone={TONE[status]}>{STATUS_LABEL[status]}</Badge>
+                        {received > 0 && <span className="small muted">{formatPeso(received)} received</span>}
+                      </span>
+                    )}
+                    actions={owed > 0 && (
+                      <>
+                        <Button size="sm" variant="ghost" onClick={() => setModal({ type: 'receive', receivable: r, owed })}>Mark received</Button>
+                        <Button size="sm" variant="ghost" onClick={async () => {
                           try { await cancelExpectedIncome(r.id, todayISO()); toast.push('Marked as cancelled.', 'good') }
                           catch (e) { toast.push(e instanceof ReceivableError ? e.message : 'Could not cancel that.', 'warn') }
                         }}>Cancel</Button>
-                      </span>
+                      </>
                     )}
-                  </li>
+                    notes={[r.notes]} />
                 )
               })}
-            </ul>
+            </div>
           )}
       </Card>
 
       {modal?.type === 'lend' && <LendModal accounts={fundingAccounts} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'income' && <ExpectedIncomeModal accounts={fundingAccounts} onClose={() => setModal(null)} onDone={done} />}
-      {modal?.type === 'collect' && <CollectModal receivable={modal.receivable} owed={modal.owed} accounts={fundingAccounts} onClose={() => setModal(null)} onDone={done} />}
-      {modal?.type === 'receive' && <ReceiveModal receivable={modal.receivable} owed={modal.owed} accounts={fundingAccounts} onClose={() => setModal(null)} onDone={done} />}
+      {modal?.type === 'collect' && <CollectModal receivable={modal.receivable} owed={modal.owed} accounts={accounts} onClose={() => setModal(null)} onDone={done} />}
+      {modal?.type === 'receive' && <ReceiveModal receivable={modal.receivable} owed={modal.owed} accounts={accounts} onClose={() => setModal(null)} onDone={done} />}
     </>
   )
 }
@@ -204,6 +200,23 @@ function AccountSelect({ accounts, value, onChange, label }) {
       </select>
     </Field>
   )
+}
+
+/**
+ * Money from a receivable always goes into the account it is assigned to — where a loan was lent from, or where
+ * expected income was to arrive — so a payment is never posted somewhere else. There is nothing to choose here;
+ * the service enforces the same rule. If that account has been archived or deleted, the window says so.
+ */
+function assignedAccountOf(receivable, accounts) {
+  const account = accounts.find((a) => a.id === receivable.accountId)
+  return { account, usable: !!account && !account.archived && !isLiability(account.type) }
+}
+
+function AssignedAccount({ receivable, accounts }) {
+  const { account, usable } = assignedAccountOf(receivable, accounts)
+  return usable
+    ? <p className="small">The money goes into <strong>{account.name}</strong>, the account this is assigned to.</p>
+    : <p className="small" role="alert">The account this is assigned to{account ? ` (${account.name})` : ''} is no longer available. Restore it, then record the payment.</p>
 }
 
 function LendModal({ accounts, onClose, onDone }) {
@@ -241,21 +254,21 @@ function LendModal({ accounts, onClose, onDone }) {
 function CollectModal({ receivable, owed, accounts, onClose, onDone }) {
   const [amount, setAmount] = useState(String(toPesos(owed)))
   const [date, setDate] = useState(todayISO())
-  const [accountId, setAccountId] = useState(String(receivable.accountId && accounts.some((a) => a.id === receivable.accountId) ? receivable.accountId : accounts[0]?.id ?? ''))
+  const { usable } = assignedAccountOf(receivable, accounts)
   const { busy, run } = useSubmit(onDone, 'Repayment recorded. The money was added to the account.')
   return (
     <Modal title={`Repayment from ${receivable.borrower}`} onClose={onClose}
       footer={<>
         <span className="spacer" />
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={busy} onClick={() => run(() => collectLoan(receivable.id, { amount: toCentavos(amount), date, accountId: Number(accountId) }))}>Record repayment</Button>
+        <Button variant="primary" disabled={busy || !usable} onClick={() => run(() => collectLoan(receivable.id, { amount: toCentavos(amount), date }))}>Record repayment</Button>
       </>}>
       <p className="small muted">Still owed: {formatPeso(owed)}. A repayment adds money back to the account. It is not new income.</p>
       <div className="inline-fields">
         <Field label="Amount received (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
         <Field label="Date received"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
-      <AccountSelect label="Money went into" accounts={accounts} value={accountId} onChange={setAccountId} />
+      <AssignedAccount receivable={receivable} accounts={accounts} />
     </Modal>
   )
 }
@@ -296,21 +309,21 @@ function ReceiveModal({ receivable, owed, accounts, onClose, onDone }) {
   const [amount, setAmount] = useState(String(toPesos(owed)))
   const [date, setDate] = useState(todayISO())
   const [final, setFinal] = useState(true)
-  const [accountId, setAccountId] = useState(String(accounts.some((a) => a.id === receivable.accountId) ? receivable.accountId : accounts[0]?.id ?? ''))
+  const { usable } = assignedAccountOf(receivable, accounts)
   const { busy, run } = useSubmit(onDone, 'Received. It was added to the account as income.')
   return (
     <Modal title={`Received: ${receivable.title}`} onClose={onClose}
       footer={<>
         <span className="spacer" />
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={busy} onClick={() => run(() => receiveIncome(receivable.id, { amount: toCentavos(amount), date, accountId: Number(accountId), final }))}>Record</Button>
+        <Button variant="primary" disabled={busy || !usable} onClick={() => run(() => receiveIncome(receivable.id, { amount: toCentavos(amount), date, final }))}>Record</Button>
       </>}>
       <p className="small muted">Expected: {formatPeso(receivable.expectedAmount)}. What you enter here is added to the account and counted as income.</p>
       <div className="inline-fields">
         <Field label="Amount received (₱)"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
         <Field label="Date received"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
-      <AccountSelect label="Money went into" accounts={accounts} value={accountId} onChange={setAccountId} />
+      <AssignedAccount receivable={receivable} accounts={accounts} />
       <label className="row" style={{ gap: 8 }}>
         <input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} />
         <span className="small">That is everything I will receive for this</span>
