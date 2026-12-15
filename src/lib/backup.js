@@ -12,6 +12,7 @@
 
 import { db } from '../db/db.js'
 import { encrypt, decrypt, checksum } from './crypto.js'
+import { freezeMissingPaidBeforeTracking } from '../db/loanFreeze.js'
 
 export { encrypt, decrypt, checksum }
 
@@ -152,6 +153,9 @@ export async function restoreBackup(payload) {
       if (rows === undefined) continue
       if (rows.length) await db[t].bulkAdd(rows)
     }
+    // A backup written before installments were derived brings loan rows back without their frozen number; freeze
+    // it now so no loan loses the installments it showed (see src/lib/loans.js).
+    if (payload.data.loans !== undefined) await freezeMissingPaidBeforeTracking(db.loans, db.transactions)
     for (const [i, key] of DEVICE_LOCAL_META.entries()) {
       if (mine[i]) await db.meta.put(mine[i])
       else await db.meta.delete(key)

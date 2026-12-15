@@ -1,7 +1,7 @@
 import Dexie from 'dexie'
 import { generateUid } from '../lib/identity.js'
 import { isLiability, accountBalance } from '../lib/ledger.js'
-import { runV6Gate } from './migrationGate.js'
+import { runV6Gate, runV7Gate } from './migrationGate.js'
 
 // Balance logic lives in lib/ledger.js — the one place balances and totals are computed. Re-exported here so
 // existing `import { accountBalance } from '../db/db.js'` call sites and tests keep working.
@@ -88,6 +88,13 @@ export function applySchema(instance, options = {}) {
     transactions:
       '++id, accountId, date, type, category, importBatchId, reviewed, isSample, transferGroupId, dedupeHash, &uid, sourceDeviceId, exportBatchId, receivableId',
   }).upgrade((trans) => runV6Gate(trans, options.onV6Upgrade))
+
+  // v7 changes no table or index. A loan's installments paid stops being a stored counter that three places bumped
+  // and becomes the payments recorded against it plus ONE frozen number, `paidBeforeTracking`. The upgrade writes
+  // that number onto every loan and runV7Gate proves every loan figure (remaining, next due date, installment,
+  // months left, paid-off, status) is exactly what it was — or cancels the upgrade. The old counter stays on the
+  // row, untouched and unread, so nothing is lost and the safety copy is not the only way back.
+  instance.version(7).stores({}).upgrade((trans) => runV7Gate(trans, options.onV7Upgrade))
 
   // Every NEW account/transaction gets a uid automatically, from any insertion
   // path (add, bulkAdd, inside a db.transaction(...) block) — so individual

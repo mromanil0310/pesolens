@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, afterEach } from '../testkit/expect.js'
 import { db, deleteAllData } from '../db/db.js'
 import { deleteTransaction, deleteTransactions } from '../db/transferService.js'
+import { loadDerivedLoans } from '../db/loanService.js'
 import { matchDuesToPayments, premiumFor } from '../lib/insurance.js'
 import { installmentFor, lastLoanPayment } from '../lib/loans.js'
 
@@ -54,19 +55,22 @@ describe('loan installments', () => {
   })
 
   it('takes the month back when its recorded payment is deleted', async () => {
-    const loanId = await db.loans.add({ name: 'Car', monthlyDue: 500000, monthsPaid: 3 })
+    // Three were paid, one of them is the payment recorded below, so two were paid before tracking.
+    const loanId = await db.loans.add({ name: 'Car', monthlyDue: 500000, paidBeforeTracking: 2 })
     const id = await db.transactions.add({ accountId: 1, date: '2026-12-01', amount: -500000, loanId })
+    expect((await loadDerivedLoans()).find((l) => l.id === loanId).installmentsPaid).toBe(3)
     await deleteTransaction(await db.transactions.get(id))
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(2)
+    expect((await loadDerivedLoans()).find((l) => l.id === loanId).installmentsPaid).toBe(2)
   })
 })
 
 describe('removing several duplicates at once', () => {
   it('works as one step and takes back loan months', async () => {
-    const loanId = await db.loans.add({ name: 'Car', monthlyDue: 1, monthsPaid: 2 })
+    const loanId = await db.loans.add({ name: 'Car', monthlyDue: 1, paidBeforeTracking: 1 })
     await db.transactions.bulkAdd([{ id: 1, accountId: 1, date: '2026-12-01', amount: -1, loanId }, { id: 2, accountId: 1, date: '2026-12-01', amount: -1 }])
+    expect((await loadDerivedLoans()).find((l) => l.id === loanId).installmentsPaid).toBe(2)
     await deleteTransactions(await db.transactions.toArray())
     expect(await db.transactions.count()).toBe(0)
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(1)
+    expect((await loadDerivedLoans()).find((l) => l.id === loanId).installmentsPaid).toBe(1)
   })
 })

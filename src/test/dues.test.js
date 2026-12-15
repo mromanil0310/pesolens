@@ -8,7 +8,7 @@ const TODAY = '2026-12-15'
 
 const sub = { id: 1, name: 'Netflix', merchantKey: 'netflix', amount: 54900, frequency: 'monthly', nextDate: '2026-12-20', status: 'confirmed', accountId: 1, category: 'Subscriptions' }
 const policy = { id: 2, name: 'Sun Life', startDate: '2026-12-10', frequency: 'monthly', premiumAmount: 200000, accountId: 1, type: 'life' }
-const loan = { id: 3, name: 'Car loan', lender: 'BPI', originalAmount: 1200000, monthlyDue: 100000, monthsPaid: 2, startDate: '2026-10-05', accountId: 1 }
+const loan = { id: 3, name: 'Car loan', lender: 'BPI', originalAmount: 1200000, monthlyDue: 100000, installmentsPaid: 2, startDate: '2026-10-05', accountId: 1 }
 const card = { id: 9, name: 'BPI Credit Card', type: 'credit', dueDay: 28 }
 
 describe('cardDueItem', () => {
@@ -100,7 +100,7 @@ describe('buildDueItems — one list across every kind of due', () => {
 
   it('leaves out a subscription that is not confirmed, a paid-off loan and a card that owes nothing', () => {
     const items = buildDueItems({
-      subscriptions: [{ ...sub, status: 'dismissed' }], policies: [], loans: [{ ...loan, monthsPaid: 12 }],
+      subscriptions: [{ ...sub, status: 'dismissed' }], policies: [], loans: [{ ...loan, installmentsPaid: 12 }],
       cards: [{ account: card, balance: 0, txns: [] }], txns: [],
     }, { today: TODAY })
     expect(items).toEqual([])

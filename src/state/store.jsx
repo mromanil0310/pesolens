@@ -2,6 +2,7 @@ import { chartPalette, getResolvedTheme } from '../lib/theme.js'
 import { createContext, useContext, useState, useCallback } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getMeta } from '../db/db.js'
+import { loadDerivedLoans } from '../db/loanService.js'
 
 // ---- Live data hooks (reactive — update automatically on any DB change) ----
 
@@ -29,8 +30,10 @@ export function useInsurancePolicies() {
   return useLiveQuery(() => db.insurancePolicies.toArray(), [], null)
 }
 
+// Loans WITH their installments paid worked out from the payments recorded against them (src/lib/loans.js).
+// Every page reads loans through this hook, never straight from the table.
 export function useLoans() {
-  return useLiveQuery(() => db.loans.toArray(), [], null)
+  return useLiveQuery(() => loadDerivedLoans(), [], null)
 }
 
 // Money you expect (loans you lent, expected bonuses), newest first. See src/lib/receivables.js.

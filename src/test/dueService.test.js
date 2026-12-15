@@ -5,7 +5,8 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, afterEach } from '../testkit/expect.js'
 import { db, deleteAllData } from '../db/db.js'
 import { recordDuePayment, DueError } from '../db/dueService.js'
-import { deleteTransaction } from '../db/transferService.js'
+import { deleteTransaction, deleteAccountWithTransactions } from '../db/transferService.js'
+import { loadDerivedLoans } from '../db/loanService.js'
 import { accountBalance, availableFunds, cardsOwing } from '../lib/ledger.js'
 import { totalExpenses, totalIncome } from '../lib/analytics.js'
 import { subscriptionDue } from '../lib/subscriptions.js'
@@ -32,7 +33,7 @@ async function world() {
   const bank = await addAccount({ name: 'BDO', type: 'savings', openingBalance: 10000000 })
   const subId = await db.subscriptions.add({ name: 'Claude', merchantKey: 'manual-claude', amount: 150000, frequency: 'monthly', nextDate: '2026-12-26', status: 'confirmed', accountId: bank, category: 'Subscriptions', isSample: 0 })
   const policyId = await db.insurancePolicies.add({ name: 'Sun Life', type: 'life', startDate: '2026-12-01', frequency: 'monthly', premiumAmount: 200000, accountId: bank, isSample: 0 })
-  const loanId = await db.loans.add({ name: 'Car loan', lender: 'BPI', originalAmount: 1200000, monthlyDue: 100000, monthsPaid: 2, startDate: '2026-10-05', endDate: '2027-10-05', accountId: bank, isSample: 0 })
+  const loanId = await db.loans.add({ name: 'Car loan', lender: 'BPI', originalAmount: 1200000, monthlyDue: 100000, paidBeforeTracking: 2, startDate: '2026-10-05', endDate: '2027-10-05', accountId: bank, isSample: 0 })
   const cardId = await addAccount({ name: 'BPI Card', type: 'credit', openingBalance: 800000, dueDay: 28 })
   return { bank, subId, policyId, loanId, cardId }
 }
@@ -81,37 +82,46 @@ describe('insurance payments', () => {
 
 describe('loan payments', () => {
   const loanTxns = () => db.transactions.filter((t) => t.loanId != null).toArray()
+  // What every page reads: the loan with its installments paid worked out from the payments recorded against it.
+  const loanOf = async (id) => (await loadDerivedLoans()).find((l) => l.id === id)
 
   it('a part payment does not count the installment as paid, and the remaining balance does not move', async () => {
     const { bank, loanId } = await world()
     await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 40000, date: '2026-12-06', accountId: bank })
-    const loan = await db.loans.get(loanId)
-    expect(loan.monthsPaid).toBe(2)
+    const loan = await loanOf(loanId)
+    expect(loan.installmentsPaid).toBe(2)
     expect(remainingAmount(loan)).toBe(1000000)
     const due = loanDue(loan, await loanTxns(), { today: '2026-12-15' })
     expect(due.paid).toBe(40000)
     expect(due.remaining).toBe(60000)
   })
 
-  it('the payment that completes the installment counts one more month paid, exactly once', async () => {
+  it('the payment that completes the installment counts one more installment paid, exactly once', async () => {
     const { bank, loanId } = await world()
     await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 40000, date: '2026-12-06', accountId: bank })
     const r = await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 60000, date: '2026-12-07', accountId: bank })
     expect(r.completed).toBe(true)
-    let loan = await db.loans.get(loanId)
-    expect(loan.monthsPaid).toBe(3)
+    let loan = await loanOf(loanId)
+    expect(loan.installmentsPaid).toBe(3)
     expect(nextDueDate(loan)).toBe('2027-01-05')
     expect(remainingAmount(loan)).toBe(900000)
     // A further payment against the next installment starts that one fresh.
     await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2027-01-05', amount: 10000, date: '2026-12-20', accountId: bank })
-    loan = await db.loans.get(loanId)
-    expect(loan.monthsPaid).toBe(3)
+    loan = await loanOf(loanId)
+    expect(loan.installmentsPaid).toBe(3)
   })
 
-  it('paying more than the installment (interest folded in) still counts one month, as before', async () => {
+  it('never writes a counter into the stored loan: the payments are the record', async () => {
+    const { bank, loanId } = await world()
+    const before = JSON.stringify(await db.loans.get(loanId))
+    await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 100000, date: '2026-12-06', accountId: bank })
+    expect(JSON.stringify(await db.loans.get(loanId))).toBe(before)
+  })
+
+  it('paying more than the installment (interest folded in) still counts one installment, as before', async () => {
     const { bank, loanId } = await world()
     await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 120000, date: '2026-12-06', accountId: bank })
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(3)
+    expect((await loanOf(loanId)).installmentsPaid).toBe(3)
   })
 
   it('refuses a payment for an installment that is not the next one, and writes nothing', async () => {
@@ -121,57 +131,82 @@ describe('loan payments', () => {
     expect(await txnCount()).toBe(before)
   })
 
-  it('a loan with no first due date can still be paid: part, then the rest completes the month', async () => {
+  it('after an installment is paid, paying it again is refused as not the next one', async () => {
+    const { bank, loanId } = await world()
+    await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 100000, date: '2026-12-06', accountId: bank })
+    await rejects(() => recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 100000, date: '2026-12-07', accountId: bank }), 'next installment')
+  })
+
+  it('a loan with no first due date can still be paid: part, then the rest completes the installment', async () => {
     const { bank } = await world()
-    const id = await db.loans.add({ name: 'Salary loan', originalAmount: 600000, monthlyDue: 100000, monthsPaid: 2, accountId: bank, isSample: 0 })
+    const id = await db.loans.add({ name: 'Salary loan', originalAmount: 600000, monthlyDue: 100000, paidBeforeTracking: 2, accountId: bank, isSample: 0 })
     await recordDuePayment({ kind: 'loan', sourceId: id, dueDate: '2026-12-15', amount: 30000, date: '2026-12-15', accountId: bank })
-    expect((await db.loans.get(id)).monthsPaid).toBe(2)
+    expect((await loanOf(id)).installmentsPaid).toBe(2)
     const r = await recordDuePayment({ kind: 'loan', sourceId: id, dueDate: '2026-12-15', amount: 70000, date: '2026-12-16', accountId: bank })
     expect(r.completed).toBe(true)
-    expect((await db.loans.get(id)).monthsPaid).toBe(3)
+    expect((await loanOf(id)).installmentsPaid).toBe(3)
     const rows = await db.transactions.filter((t) => t.loanId === id).toArray()
     expect(rows.every((t) => t.dueFor === '#3')).toBe(true)
   })
 
   it('refuses a payment on a loan that is already paid off', async () => {
     const { bank, loanId } = await world()
-    await db.loans.update(loanId, { monthsPaid: 12 })
+    await db.loans.update(loanId, { paidBeforeTracking: 12 })
     await rejects(() => recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 100000, date: '2026-12-06', accountId: bank }), 'paid off')
   })
 
-  it('deleting the payment that completed an installment takes the month back', async () => {
+  it('deleting the payment that completed an installment takes it back, because the count follows the payments', async () => {
     const { bank, loanId } = await world()
     await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 100000, date: '2026-12-06', accountId: bank })
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(3)
+    expect((await loanOf(loanId)).installmentsPaid).toBe(3)
     const [t] = await loanTxns()
     await deleteTransaction(t)
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(2)
+    expect((await loanOf(loanId)).installmentsPaid).toBe(2)
   })
 
-  it('deleting only a part payment leaves the months paid alone', async () => {
+  it('deleting only a part payment leaves the installments paid alone', async () => {
     const { bank, loanId } = await world()
     await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 40000, date: '2026-12-06', accountId: bank })
     const [t] = await loanTxns()
     await deleteTransaction(t)
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(2)
+    expect((await loanOf(loanId)).installmentsPaid).toBe(2)
   })
 
-  it('deleting one of two parts that together completed it takes the month back; the other alone is still part paid', async () => {
+  it('deleting one of two parts that together completed it takes the installment back; the other alone is still part paid', async () => {
     const { bank, loanId } = await world()
     await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 40000, date: '2026-12-06', accountId: bank })
     await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 60000, date: '2026-12-07', accountId: bank })
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(3)
+    expect((await loanOf(loanId)).installmentsPaid).toBe(3)
     const rows = await loanTxns()
     await deleteTransaction(rows.find((t) => t.amount === -60000))
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(2)
+    expect((await loanOf(loanId)).installmentsPaid).toBe(2)
   })
 
-  it('a payment recorded before this change (no due date on it) still takes the month back when deleted', async () => {
+  it('a payment recorded before this change (no due date on it) still takes its month back when deleted', async () => {
     const { bank, loanId } = await world()
-    const id = await db.transactions.add({ date: '2026-11-06', amount: -100000, accountId: bank, type: 'expense', category: 'Debt Payments', description: 'Car loan installment', loanId })
-    const legacy = await db.transactions.get(id)
-    await deleteTransaction(legacy)
-    expect((await db.loans.get(loanId)).monthsPaid).toBe(1)
+    // The stored counter said 3 and one of those three was this recorded payment, so 2 were paid before tracking.
+    await db.loans.update(loanId, { paidBeforeTracking: 2 })
+    const id = await db.transactions.add({ date: '2026-11-06', amount: -100000, accountId: bank, type: 'expense', category: 'Debt Payments', description: 'Car loan installment', loanId, isSample: 0 })
+    expect((await loanOf(loanId)).installmentsPaid).toBe(3)
+    await deleteTransaction(await db.transactions.get(id))
+    expect((await loanOf(loanId)).installmentsPaid).toBe(2)
+  })
+
+  it('deleting a whole account that paid the installments takes them back too: the history is gone', async () => {
+    const { bank, loanId } = await world()
+    await recordDuePayment({ kind: 'loan', sourceId: loanId, dueDate: '2026-12-05', amount: 100000, date: '2026-12-06', accountId: bank })
+    expect((await loanOf(loanId)).installmentsPaid).toBe(3)
+    await deleteAccountWithTransactions(bank)
+    expect((await loanOf(loanId)).installmentsPaid).toBe(2)
+  })
+
+  it('a loan row saved by the old version (a months-paid counter, no frozen number) is fixed up by its first payment, without losing months', async () => {
+    const { bank } = await world()
+    const id = await db.loans.add({ name: 'Old loan', originalAmount: 1200000, monthlyDue: 100000, monthsPaid: 4, startDate: '2026-08-05', endDate: '2027-07-05', accountId: bank, isSample: 0 })
+    expect((await loanOf(id)).installmentsPaid).toBe(4)
+    await recordDuePayment({ kind: 'loan', sourceId: id, dueDate: '2026-12-05', amount: 100000, date: '2026-12-06', accountId: bank })
+    expect((await db.loans.get(id)).paidBeforeTracking).toBe(4)
+    expect((await loanOf(id)).installmentsPaid).toBe(5)
   })
 })
 

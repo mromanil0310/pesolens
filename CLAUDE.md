@@ -57,8 +57,10 @@ accounting software** — keep it simple, accurate, and private over clever.
   (`scripts/ocr-assets.mjs`); never let it fall back to a CDN. It adds `'wasm-unsafe-eval'` to the
   CSP. Real photographed receipts are untested; nothing saves without the user checking it.
 - **Recorded payments are linked to their due** (`subscriptionId`, `insuranceId`/`insuranceDue`,
-  `loanId`). These links are not carried by `.peso` transfer, and deleting a whole account or
-  merging duplicate accounts does not take back a loan's paid month.
+  `loanId`). These links are not carried by `.peso` transfer. A loan's installments paid is derived
+  from its payments plus a frozen `paidBeforeTracking` (never a stored counter — `src/lib/loans.js`), so
+  deleting a payment, or a whole account that paid it, takes its installments back. Read loans through
+  `useLoans()` / `loadDerivedLoans`, never straight from `db.loans` (`loanCounter.test.js` enforces it).
 - **PDF import is best-effort.** Text PDFs only; layouts vary, so parsed rows default to Money Out
   and are flagged for review. CSV/Excel are the reliable paths. Scanned/image PDFs are unsupported.
 - **Ambiguous dates** (both parts ≤ 12) default to **DD/MM/YYYY**; the import preview lets users

@@ -18,7 +18,7 @@ import { db, dedupeHash } from './db.js'
 import { transferLegs, MANUAL_TRANSFER_PREFIX } from './transferService.js'
 import { deriveType } from '../lib/categorize.js'
 import { isLiability } from '../lib/ledger.js'
-import { installmentComplete, nextDueDate, isPaidOff, loanInstallmentKey } from '../lib/loans.js'
+import { installmentComplete, nextDueDate, isPaidOff, loanInstallmentKey, deriveLoans, backfillPaidBeforeTracking } from '../lib/loans.js'
 import { KIND_SUBSCRIPTION, KIND_INSURANCE, KIND_CARD, KIND_LOAN } from '../lib/dues.js'
 
 /** A problem the user can fix; its message is plain language, safe to show as-is. */
@@ -90,8 +90,15 @@ export async function recordDuePayment({ kind, sourceId, dueDate, amount, date, 
     }
 
     if (kind === KIND_LOAN) {
-      const loan = await db.loans.get(sourceId)
-      if (!loan) throw new DueError('Could not find that loan.')
+      const stored = await db.loans.get(sourceId)
+      if (!stored) throw new DueError('Could not find that loan.')
+      // A loan's installments paid is derived from the payments recorded against it. Work it out from the rows as
+      // they are inside THIS transaction, so the installment it names is the next one even when two payments are
+      // saved close together. A row that has no frozen number yet (saved by the old version) gets it now.
+      let rows = await db.transactions.filter((t) => t.loanId === stored.id).toArray()
+      const [fix] = backfillPaidBeforeTracking([stored], rows)
+      if (fix) await db.loans.update(stored.id, { paidBeforeTracking: fix.paidBeforeTracking })
+      const [loan] = deriveLoans([fix ? { ...stored, ...fix } : stored], rows)
       if (isPaidOff(loan)) throw new DueError('This loan is already paid off.')
       const key = loanInstallmentKey(loan)
       if (nextDueDate(loan) && dueDate !== key) throw new DueError('That is not the next installment. Pay the earlier one first.')
@@ -99,11 +106,10 @@ export async function recordDuePayment({ kind, sourceId, dueDate, amount, date, 
         description: `${loan.name} installment`, category: 'Debt Payments', date, amount, accountId, notes,
         extra: { loanId: loan.id, dueFor: key },
       }))
-      // The installment counts as a month paid only when the payments toward it reach its amount, exactly once.
-      const rows = await db.transactions.filter((t) => t.loanId === loan.id).toArray()
-      const completed = installmentComplete(loan, rows, key)
-      if (completed) await db.loans.update(loan.id, { monthsPaid: (loan.monthsPaid || 0) + 1 })
-      return { transactionIds: [id], completed }
+      // Nothing is counted here: the installment is paid when the payments toward it reach its amount, and
+      // `installmentsPaid` follows from the payments themselves. `completed` only tells the caller what happened.
+      rows = await db.transactions.filter((t) => t.loanId === loan.id).toArray()
+      return { transactionIds: [id], completed: installmentComplete(loan, rows, key) }
     }
 
     // KIND_CARD — a transfer from the paying account to the card.

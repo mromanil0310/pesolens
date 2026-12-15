@@ -150,7 +150,7 @@ export async function loadSampleData() {
   // A loan the sample user OWES (a due, not a receivable): four of twelve installments paid, the next one due on
   // the 28th of this month. Flagged isSample so "Remove sample data" takes it away.
   await db.loans.add({
-    name: 'Salary Loan (sample)', lender: 'Sample Lender', originalAmount: peso(36000), monthlyDue: peso(3000), monthsPaid: 4,
+    name: 'Salary Loan (sample)', lender: 'Sample Lender', originalAmount: peso(36000), monthlyDue: peso(3000), paidBeforeTracking: 4,
     startDate: dateOf(addMonths(m0, -4), 28), endDate: null, accountId: bdo, notes: 'Sample loan', isSample: 1, createdAt: Date.now(),
   })
 

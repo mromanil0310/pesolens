@@ -15,6 +15,8 @@
 
 import Dexie from 'dexie'
 import { ledgerSnapshot, compareSnapshots } from '../lib/ledger.js'
+import { backfillPaidBeforeTracking, deriveLoans, loanFigures } from '../lib/loans.js'
+import { freezeMissingPaidBeforeTracking } from './loanFreeze.js'
 
 export class MigrationGateError extends Error {
   constructor(differences) {
@@ -55,6 +57,49 @@ export async function runV6Gate(trans, mutate) {
   })
 }
 
+/**
+ * The v6 → v7 gate. v7 writes one number onto each loan (`paidBeforeTracking`) so installments paid can be derived
+ * from payments instead of kept as a counter. For every loan it computes the figures the old way (from the stored
+ * `monthsPaid`) and the new way (from the frozen number and the payments), and the ledger snapshot too; if
+ * anything differs, it throws and the WHOLE upgrade is cancelled, leaving the database at v6. `mutate` exists only
+ * so a test can prove that; production code never passes it.
+ */
+export async function runV7Gate(trans, mutate) {
+  const loansTable = trans.table('loans')
+  const loans = await loansTable.toArray()
+  const txns = await trans.table('transactions').filter((t) => t.loanId != null).toArray()
+  const ledgerBefore = await snapshotFromTrans(trans)
+  // Before: the loan as the old code saw it — its stored counter was the months paid.
+  const before = new Map(loans.map((l) => [l.id, loanFigures({ ...l, installmentsPaid: l.monthsPaid || 0 })]))
+
+  for (const patch of backfillPaidBeforeTracking(loans, txns)) await loansTable.update(patch.id, { paidBeforeTracking: patch.paidBeforeTracking })
+  if (mutate) await mutate(trans)
+
+  const migrated = await loansTable.toArray()
+  const ledgerAfter = await snapshotFromTrans(trans)
+  const differences = [...compareSnapshots(ledgerBefore, ledgerAfter).differences]
+  for (const l of deriveLoans(migrated, txns)) {
+    const was = before.get(l.id)
+    const now = loanFigures(l)
+    for (const figure of Object.keys(now)) {
+      if (was?.[figure] !== now[figure]) differences.push({ what: 'loan', id: l.id, name: l.name, figure, before: was?.[figure], after: now[figure] })
+    }
+  }
+  if (differences.length) throw new MigrationGateError(differences)
+
+  const meta = trans.table('meta')
+  const previous = (await meta.get('migrationLog'))?.value || []
+  await meta.put({
+    key: 'migrationLog',
+    value: [...previous, {
+      from: 6, to: 7, at: Date.now(), ok: true, loans: loans.length,
+      accounts: Object.keys(ledgerBefore.balances).length,
+      txnCount: ledgerBefore.txnCount, txnTotal: ledgerBefore.txnTotal,
+      netWorth: ledgerBefore.netWorth, available: ledgerBefore.available, liabilities: ledgerBefore.liabilities,
+    }],
+  })
+}
+
 // ---- Safety copy -------------------------------------------------------------
 
 const EXCLUDED_TABLES = new Set(['receipts']) // photo Blobs: large, and never touched by an upgrade
@@ -70,7 +115,7 @@ function openBackupStore(name) {
  * Copy the whole database (minus receipt photos) into a separate store, if it exists and is older than
  * `targetVersion`. Returns { fromVersion, takenAt, tables, counts }, or null when there is nothing to do.
  */
-export async function backupBeforeUpgrade(name = 'pesolens', targetVersion = 6) {
+export async function backupBeforeUpgrade(name = 'pesolens', targetVersion = 7) {
   if (!(await Dexie.exists(name))) return null
   const source = new Dexie(name) // no versions declared: opens at whatever is on disk
   try {
@@ -117,6 +162,8 @@ export async function restorePreMigrationBackup(db, name = 'pesolens') {
   await db.transaction('rw', involved.map((t) => db.table(t)), async () => {
     for (const t of involved) await db.table(t).clear()
     for (const t of tables) await db.table(t).bulkAdd(saved.data[t])
+    // Loan rows saved before v7 come back without their frozen number; freeze it again so no loan loses installments.
+    if (tables.includes('loans')) await freezeMissingPaidBeforeTracking(db.table('loans'), db.table('transactions'))
     await db.table('meta').put({ key: 'migrationLog', value: [...previousLog, { restoredFromVersion: saved.fromVersion, at: Date.now(), ok: true }] })
   })
   return { restoredTables: tables, clearedTables: alsoEmpty, fromVersion: saved.fromVersion }

@@ -4,7 +4,7 @@ import { db, createAccount } from '../db/db.js'
 import { accountBalance, groupByAccount, cardsOwing, openingBalanceFor } from '../lib/ledger.js'
 import { deleteAccountWithTransactions } from '../db/transferService.js'
 import { useLoans, useAccounts, useTransactions, useToast } from '../state/store.jsx'
-import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, needsAttention, installmentFor, lastLoanPayment, loanDue } from '../lib/loans.js'
+import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, needsAttention, installmentFor, lastLoanPayment, loanDue, trackedInstallments, paidBeforeTrackingFromEntry } from '../lib/loans.js'
 import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { cardStatus } from '../lib/creditCards.js'
 import { buildDueItems, cardDueItem, summarizeDues } from '../lib/dues.js'
@@ -31,7 +31,7 @@ export default function Loans() {
     return loans.map((l) => ({
       ...l, remaining: remainingAmount(l), paidOff: isPaidOff(l),
       due: nextDueDate(l), status: loanStatus(l), monthsLeft: monthsRemaining(l),
-      dueItem: loanDue(l, txns || []),
+      dueItem: loanDue(l, txns || []), tracked: trackedInstallments(l, txns || []).total,
     }))
   }, [loans, txns])
 
@@ -105,7 +105,7 @@ export default function Loans() {
                   <span className="value sm" style={{ color: needsAttention(r) ? 'var(--danger)' : 'var(--good)' }}>{formatPeso(r.remaining)}</span>
                   <span className="small muted">remaining · {formatPeso(r.monthlyDue)}/mo</span>
                 </div>
-                <div className="small muted mt-sm">{r.monthsPaid} month{r.monthsPaid === 1 ? '' : 's'} paid{r.monthsLeft ? ` · ${r.monthsLeft} to go` : ''}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</div>
+                <div className="small muted mt-sm">{r.installmentsPaid} installment{r.installmentsPaid === 1 ? '' : 's'} paid{r.monthsLeft ? ` · ${r.monthsLeft} to go` : ''}{r.accountId ? ` · ${accountName.get(r.accountId) || 'Unknown account'}` : ''}</div>
                 <div className="mt-sm row between" style={{ flexWrap: 'wrap', gap: 8 }}>
                   {r.paidOff ? (
                     <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid off</Badge>
@@ -140,7 +140,7 @@ export default function Loans() {
           </div>
         )}
       </Card>
-      <p className="small muted mt">Remaining is a simplified estimate: Loaned Amount minus (Monthly Due × Months Paid). It is not an interest or amortization schedule, so your lender's figure may differ.</p>
+      <p className="small muted mt">Remaining is a simplified estimate: Loaned Amount minus (Monthly Due × Installments Paid). It is not an interest or amortization schedule, so your lender's figure may differ.</p>
 
       <Card title="Your credit cards" className="mt">
         {cardRows.length === 0 ? (
@@ -229,7 +229,9 @@ function LoanModal({ loan, accounts, onClose, onSaved }) {
   const [lender, setLender] = useState(loan?.lender || '')
   const [originalAmount, setOriginalAmount] = useState(loan ? String(toPesos(loan.originalAmount)) : '')
   const [monthlyDue, setMonthlyDue] = useState(loan ? String(toPesos(loan.monthlyDue)) : '')
-  const [monthsPaid, setMonthsPaid] = useState(loan ? String(loan.monthsPaid || 0) : '0')
+  // The total shown is what has been paid in all: before PesoLens, plus the payments recorded here (`tracked`).
+  const [paidSoFar, setPaidSoFar] = useState(loan ? String(loan.installmentsPaid || 0) : '0')
+  const tracked = loan?.tracked || 0
   const [startDate, setStartDate] = useState(loan?.startDate || todayISO())
   const [endDate, setEndDate] = useState(loan?.endDate || '')
   const [accountId, setAccountId] = useState(loan?.accountId ? String(loan.accountId) : '')
@@ -242,11 +244,15 @@ function LoanModal({ loan, accounts, onClose, onSaved }) {
     if (originalCents <= 0) return toast.push('Enter the original loaned amount.', 'warn')
     const monthlyCents = toCentavos(monthlyDue)
     if (monthlyCents <= 0) return toast.push('Enter the fixed monthly due.', 'warn')
-    const paid = Math.max(0, Math.round(Number(monthsPaid) || 0))
+    const entered = Math.max(0, Math.round(Number(paidSoFar) || 0))
+    // What is saved is only the part PesoLens cannot see (src/lib/loans.js): the payments recorded here count by themselves.
+    const entry = paidBeforeTrackingFromEntry({ loan, entered, tracked })
+    if (!entry.ok) return toast.push(`${tracked} installment${tracked === 1 ? ' is' : 's are'} recorded here, so this cannot be lower than ${tracked}. Delete a payment to take one back.`, 'warn')
+    const paidBeforeTracking = entry.value
     if (!endDate) return toast.push('Pick the payment end date.', 'warn')
     const record = {
       name: name.trim(), lender: lender.trim(), originalAmount: originalCents, monthlyDue: monthlyCents,
-      monthsPaid: paid, startDate: startDate || null, endDate, accountId: accountId ? Number(accountId) : null,
+      paidBeforeTracking, startDate: startDate || null, endDate, accountId: accountId ? Number(accountId) : null,
       notes: notes.trim(),
     }
     if (loan) {
@@ -278,7 +284,7 @@ function LoanModal({ loan, accounts, onClose, onSaved }) {
         <Field label="Fixed monthly due (₱)"><input inputMode="decimal" value={monthlyDue} onChange={(e) => setMonthlyDue(e.target.value)} placeholder="12000" /></Field>
       </div>
       <div className="inline-fields">
-        <Field label="Months paid" hint="Remaining amount is recalculated from this automatically."><input inputMode="numeric" value={monthsPaid} onChange={(e) => setMonthsPaid(e.target.value)} placeholder="0" /></Field>
+        <Field label="Installments paid so far" hint="Include what you paid before using PesoLens. Payments you record here are counted for you."><input inputMode="numeric" value={paidSoFar} onChange={(e) => setPaidSoFar(e.target.value)} placeholder="0" /></Field>
         <Field label="Payment end date"><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
       </div>
       <div className="inline-fields">

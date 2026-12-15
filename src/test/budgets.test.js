@@ -83,15 +83,15 @@ describe('effectiveLimit', () => {
   it('Debt Payments ignores the stored limit and sums not-yet-paid-off loans\' monthly due live', () => {
     const budget = { category: 'Debt Payments', limit: 1 }
     const loans = [
-      { originalAmount: 1000000, monthlyDue: 50000, monthsPaid: 0 },
-      { originalAmount: 100000, monthlyDue: 20000, monthsPaid: 5 }, // paid off — excluded
+      { originalAmount: 1000000, monthlyDue: 50000, installmentsPaid: 0 },
+      { originalAmount: 100000, monthlyDue: 20000, installmentsPaid: 5 }, // paid off — excluded
     ]
     expect(effectiveLimit(budget, [], [], loans)).toBe(50000)
   })
 
   it('Debt Payments adds credit cards\' current amount owed on top of loan dues', () => {
     const budget = { category: 'Debt Payments', limit: 1 }
-    const loans = [{ originalAmount: 1000000, monthlyDue: 50000, monthsPaid: 0 }]
+    const loans = [{ originalAmount: 1000000, monthlyDue: 50000, installmentsPaid: 0 }]
     const accounts = [
       { id: 1, type: 'credit', openingBalance: 300000 },
       { id: 2, type: 'savings', openingBalance: 999999 }, // not a credit card — excluded

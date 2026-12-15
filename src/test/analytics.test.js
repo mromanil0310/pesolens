@@ -68,8 +68,8 @@ describe('buildInsights — recurring commitments', () => {
     { startDate: '2026-05-10', frequency: 'monthly', premiumAmount: 100000 },
   ]
   const loans = [
-    { originalAmount: 1000000, monthlyDue: 50000, monthsPaid: 0 },
-    { originalAmount: 100000, monthlyDue: 20000, monthsPaid: 5 }, // paid off
+    { originalAmount: 1000000, monthlyDue: 50000, installmentsPaid: 0 },
+    { originalAmount: 100000, monthlyDue: 20000, installmentsPaid: 5 }, // paid off
   ]
   const accounts = [{ id: 1, type: 'credit', openingBalance: 300000 }]
   const texts = (extras) => buildInsights(month, '2026-12', '2026-11', subs, { currentMonth: '2026-12', ...extras }).map((i) => i.text)
@@ -114,7 +114,7 @@ describe('buildInsights — wording matches the month being viewed (F4)', () => 
   ]
   const subs = [{ amount: 150000, frequency: 'monthly', status: 'confirmed' }]
   const policies = [{ startDate: '2026-05-10', frequency: 'monthly', premiumAmount: 100000 }]
-  const loans = [{ originalAmount: 1000000, monthlyDue: 50000, monthsPaid: 0 }]
+  const loans = [{ originalAmount: 1000000, monthlyDue: 50000, installmentsPaid: 0 }]
   const run = (view, prev, now) => buildInsights(data, view, prev, subs, { currentMonth: now, month: view, policies, loans, accounts: [], txns: data }).map((i) => i.text)
   const NOV = formatMonth('2026-11'), OCT = formatMonth('2026-10')
 

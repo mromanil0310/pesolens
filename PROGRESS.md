@@ -8,13 +8,14 @@ Verification standard: every "works" claim carries the command run and its outpu
 | Field | Value |
 |---|---|
 | Phase | 2 — Data model |
-| Slice | **3b-i complete, not committed** — Financial Dues page, shared due-payment service, partial payments. 2A is `a87b950`; 2B + 3a (v6 schema, migration gate, Receivables) is `82a557a`. |
+| Slice | **3b-ii complete, not committed** — a loan's installments paid is derived from its payments (v7, gated). 3b-i (Financial Dues) is `42f29fa`; 2B + 3a (v6 schema, migration gate, Receivables) is `82a557a`; 2A is `a87b950`. |
 | Branch | `feat/v1-operating-modes` (nothing pushed or deployed) |
 | Baseline before this work | `npm run verify`: build + bundle scan pass, **453 / 453 tests** pass |
 | After 2A | `npm run verify`: build + bundle scan pass, **485 / 485 tests** pass (453 original untouched + 32 new) |
 | After 2B + 3a | `npm run verify`: build OK (2117 modules), bundle scan clean, **560 / 560 tests** pass |
 | After 3b-i | `npm run verify` from the clean copy: build OK, bundle scan clean, **657 / 657 tests** pass (0 fail, 0 skipped) |
-| Next step | **3b-ii** (loan remaining derived from payments, with a before/after check of every loan) then Slice 4. Original note: **Financial Dues** (Slice 3b): a unified `dues.js` view over subscriptions / insurance / loans payable with explicit payment links and partial payments. Then Slice 4 (append-only voiding, loan principal/interest). |
+| After 3b-ii | `npm run verify` from the clean copy: build OK, bundle scan clean, **721 / 721 tests** pass (0 fail, 0 skipped) |
+| Next step | **Slice 4** (append-only voiding, adjusting entries for the opening-balance rewrites in issue 10, and — only with your approval — the loan principal / interest split), then Slice 5 (Dashboard, Reports and Accounts on `dues.js`, nav regroup, "Loans Payable" naming). |
 
 ## Environment (checked at Phase 1)
 
@@ -237,9 +238,74 @@ with partial payments and no due marked paid without a real payment transaction.
 | Card statement fields | Fully implemented |
 | Quarterly and semiannual subscriptions | Fully implemented |
 | Sample loan and card due day | Fully implemented (5 tests; 3 seen red) |
-| Loan remaining derived from payments with an opening offset | Not implemented (3b-ii) |
+| Loan remaining derived from payments with an opening offset | Fully implemented in 3b-ii (see below) |
 | Loan principal / interest split (§5 rule 7) | Not implemented; changes historical Money Out, needs your approval (Slice 4) |
 | Append-only voiding, adjusting entries (issue 10) | Not implemented (Slice 4) |
 | Dashboard / Reports / Accounts on `dues.js`, nav regroup, "Loans Payable" naming | Not implemented (Slice 5) |
 | `.peso` and backup coverage of the new due-link fields | Not verified (Slice 6); the backup copies whole rows, so the fields should travel, but nothing tests it |
+| Real phone, your own existing database | Needs manual / user verification |
+
+## Slice 3b-ii — a loan's installments paid is derived (done, uncommitted)
+
+Goal: stop keeping "months paid" as a counter that three places bumped (`dueService` +1, `deleteTransaction` −1,
+the loan form). The count becomes the payments recorded against the loan plus ONE number frozen at the moment
+tracking began, with every existing loan's figures preserved by an upgrade that cancels itself if any would move.
+
+### What changed
+- **Model:** `installmentsPaid = max(0, paidBeforeTracking + completed installments + legacy payments)`.
+  - *completed* = installments (by due date, or `#N` for a loan with no schedule) whose payments reach their amount. Counted as installments, not pesos, so paying double against one is still one.
+  - *legacy* = payments recorded before installments were tracked by date (no `dueFor`). Each counts one **on its own**, never folded into the frozen number, so deleting one still takes its month back, as it always did.
+  - `paidBeforeTracking` may be **negative**: it means the user had typed "months paid" below their recorded payments. Only the total is held at zero.
+- **`src/lib/loans.js`:** `trackedInstallments`, `installmentsPaidOf`, `deriveLoans`, `backfillPaidBeforeTracking`, `loanFigures`, `paidBeforeTrackingFromEntry`. The four reads of the old counter now read `installmentsPaid`, with **no fallback to the stored counter** (a loan nobody derived reads zero paid, never a stale figure). The remaining-balance formula is unchanged (`original − monthly × count`).
+- **`src/db/loanService.js`:** `loadDerivedLoans`. `useLoans()` (the one hook every page reads) now returns derived loans, so Loans, Accounts, Reports, Dashboard, Budgets, analytics and `dues.js` all follow with no per-page change.
+- **`src/db/dueService.js`:** a loan payment derives the count from the rows read **inside its own transaction**, names the next installment from that, and writes **no counter**. A loan row with no frozen number yet (saved by the old version) gets it on its first payment.
+- **`src/db/transferService.js`:** the whole loan branch of `deleteTransaction` is gone; deleting a payment takes its installment back because the count follows the payments.
+- **Loan form:** shows the **total** ("Installments paid so far") and saves only the part PesoLens cannot see. A total below what recorded payments account for is refused ("1 installment is recorded here … Delete a payment to take one back"); an unchanged total leaves the frozen number untouched.
+- **v7 upgrade** (`version(7).stores({})`, no table or index change): writes `paidBeforeTracking` on every loan, gated by `runV7Gate`. For every loan it compares remaining, next due date, installment key, months left, paid-off and status computed the old way and the new way, and the ledger snapshot; any difference throws and the **whole upgrade is cancelled**, leaving the database at v6. The old `monthsPaid` stays on the row, untouched and unread. A success is logged in `meta.migrationLog` (`from 6, to 7, loans: N`).
+- **Safety copy:** `backupBeforeUpgrade` now defaults to target v7, so a v6 database is copied before upgrading (it returned nothing for a v6 database before). Restoring that copy, or restoring a `.json` backup written before v7, **re-freezes** the number so no loan loses installments.
+- **Sample data:** the sample loan is `paidBeforeTracking: 4` with no counter on the row.
+
+### Decisions logged (mine, not asked)
+- The derived figure is named `installmentsPaid`, not `monthsPaid`, so an un-enriched loan can never silently read the old stored counter. A source-text test (`loanCounter.test.js`) fails if the old name or a raw `db.loans` read appears outside the allowed files.
+- A **negative** frozen number is stored as is, rather than aborting the upgrade or altering a user's figure.
+- The old counter is **kept**, not deleted (never delete user data; keeps a second way back).
+- **Behaviour changes, by design:** (1) deleting a whole account now takes back loan installments that its payments had completed, because the history is gone; before, a deleted account left the counter alone. This reverses an open risk that was in `CLAUDE.md`. (2) Lowering an installment's adjusted amount to what was already paid now completes it and counts it; before, that left a fully paid installment uncounted. Merging duplicate accounts moves transactions and changes nothing.
+
+### Evidence
+| Check | Command / method | Result |
+|---|---|---|
+| Tests red first | new and changed tests run against the **previous commit's** code in a separate extract | all failed there: `loanDerive` 0 pass, `migration-v7` 0 pass, `loanCounter` 1 pass / 6 fail, `loans` 11 / 20 fail, `dues`, `analytics`, `budgets` 1 fail each; `loanRestore`, `dueService`, `recurring`, `sampleDues` could not load (`ERR_MODULE_NOT_FOUND`). The six `paidBeforeTrackingFromEntry` form tests were seen failing in the same way |
+| Figures preserved, 10 loan shapes | `migration-v7.test.js` on real Dexie + fake-indexeddb | recorded the old way, part paid, completed, no schedule (`#N`), typed above payments, typed below legacy payments (negative), adjusted, paid off, schedule ended, the sample loan: derived installments paid equal the old counter and `loanFigures` are identical for all ten; ledger snapshot unchanged |
+| Gate aborts | failure injection (a loan's installment amount changed mid-upgrade) | the upgrade throws; database still v6, loan rows byte-identical, no `paidBeforeTracking` anywhere; the error names the loan and the figure (`remaining`) |
+| v5 → v7 in one open | `migration-v7.test.js` | both steps logged (`to` = 6, 7) |
+| Restore paths | `migration-v7.test.js`, `loanRestore.test.js` | restoring the safety copy and a pre-v7 `.json` backup both re-freeze the number; totals equal the old counters |
+| Full gate | `npm run verify` from the clean copy | build OK, "No forbidden cloud / OCR / telemetry hosts", **721 tests, 721 pass, 0 fail, 0 skipped** (657 before) |
+| Real upgrade in the browser | the dev profile at v6 (sample loan, ₱1,000 part payment) reloaded onto v7 | IndexedDB version 7; one log entry `{from: 6, to: 7, ok: true, loans: 1}`; a v6 safety copy exists; loan row has `paidBeforeTracking: 4`, `monthsPaid: 4` untouched; Loans page unchanged: ₱24,000.00 remaining, "4 installments paid · 8 to go", "Part paid · ₱2,000.00 left"; net worth in the log ₱233,731.00 equals the previous check |
+| Complete an installment | browser: pay the remaining ₱2,000 | "5 installments paid · 7 to go", ₱21,000.00, next due Jan 28, 2027; raw IndexedDB: **the loan row unchanged** (counter 4, frozen 4), two payment rows for `2026-12-28` |
+| Delete that payment | browser: Transactions, delete the ₱2,000 row | back to "4 installments paid", "Part paid · ₱2,000.00 left"; loan row still unchanged |
+| Loan form | browser: set the total to 6, save; then pay an installment and try 0 | saved: ₱18,000.00, frozen 6, old counter still 4. After one more full payment the form refused 0 with "1 installment is recorded here, so this cannot be lower than 1. Delete a payment to take one back." and stayed open |
+| Other pages follow | browser: Accounts and Reports | both show the loan's remaining as ₱15,000.00, equal to the Loans page (36,000 − 3,000 × 7) |
+| Phone 375px (Loans) | measured | no sideways scroll, one `<h1>`, no control under 40px, text on the 12/14/16/20px scale |
+
+**Found and fixed during checking:** two existing v6 tests assumed the migration log has one entry after a v5 database opens; it now has two (v6 and v7), so I updated their expectation. The loan footnote still said "Months Paid".
+
+### Known limitations
+- **Real data and real phone:** the upgrade has run on test fixtures and my dev profile, never on your own database; the gate on your data can only run on your device, where it cancels itself if any figure would move.
+- **No UI to restore the safety copy** (code only), unchanged from 2B.
+- **`.peso` phone transfer does not carry loans**, so the frozen number is not relevant to it; a restored `.json` backup is covered.
+- **Not exercised in the browser:** deleting a whole account that paid loan installments, and restoring a backup (unit tests only).
+- **Two loan concepts** still exist (`db.loans` rows vs. accounts of type `loan`), and the "Loans Receivable" / "Loans Payable" naming is Slice 5.
+
+### Status
+| Deliverable | Status |
+|---|---|
+| Installments paid derived from payments + a frozen number | Fully implemented (tests run and passing; paths exercised in the browser) |
+| v7 upgrade with a per-loan gate and a log entry | Fully implemented on fixtures and a real v6 browser profile; **your own database needs manual verification** |
+| Safety copy at v7; both restore paths re-freeze the number | Fully implemented (tests); restore not exercised in the browser |
+| Loan form shows the total and refuses a total below the recorded payments | Fully implemented (6 tests; refusal and save exercised in the browser) |
+| Guard against the old counter returning | Fully implemented (`loanCounter.test.js`) |
+| Loan principal / interest split (§5 rule 7) | Not implemented; changes historical Money Out, needs your approval (Slice 4) |
+| Append-only voiding, adjusting entries (issue 10) | Not implemented (Slice 4) |
+| Dashboard / Reports / Accounts on `dues.js`, nav regroup, "Loans Payable" naming | Not implemented (Slice 5) |
+| `.peso` and backup coverage of the due-link fields | Partly: backup restore of loans covered; `.peso` does not carry them (Slice 6) |
 | Real phone, your own existing database | Needs manual / user verification |

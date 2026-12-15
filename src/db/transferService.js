@@ -9,8 +9,6 @@
 // returns to being an ordinary income/expense that counts again.
 
 import { db } from './db.js'
-import { installmentFor } from '../lib/loans.js'
-import { sumPaid } from '../lib/dueStatus.js'
 
 // A manually-entered "Fund Transfer" (Transactions → Add transaction → Transfer)
 // always creates BOTH legs itself — unlike a reconciled transfer (TransferReconcile.jsx),
@@ -82,34 +80,15 @@ export async function deleteTransaction(txn) {
     }
     await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
   }
-  await db.transaction('rw', db.transactions, db.loans, async () => {
-    // A loan payment may have counted an installment as paid; removing it takes that back — but only if THIS
-    // payment is what made the installment complete. Part of an installment never counted a month, so removing
-    // part of it must not take one off. A payment saved before installments were tracked by date has no `dueFor`
-    // and counted a whole month, as it always did.
-    let takeBackMonth = false
-    if (txn.loanId) {
-      const loan = await db.loans.get(txn.loanId)
-      if (loan?.monthsPaid > 0) {
-        if (txn.dueFor) {
-          const rows = await db.transactions.filter((t) => t.loanId === txn.loanId && t.dueFor === txn.dueFor).toArray()
-          const before = sumPaid(rows)
-          const need = installmentFor(loan, txn.dueFor)
-          takeBackMonth = before >= need && before - Math.abs(txn.amount || 0) < need
-        } else {
-          takeBackMonth = true
-        }
-        if (takeBackMonth) await db.loans.update(loan.id, { monthsPaid: loan.monthsPaid - 1 })
-      }
-    }
-    await db.transactions.delete(txn.id)
-  })
+  // Nothing else needs to change: a loan's installments paid is derived from the payments recorded against it, so
+  // removing a payment takes its installment back by itself (see src/lib/loans.js).
+  await db.transactions.delete(txn.id)
   return { deletedTransferPair: false }
 }
 
 /** Delete several transactions as one step: all of them, or none. */
 export async function deleteTransactions(txns) {
-  await db.transaction('rw', db.transactions, db.loans, async () => {
+  await db.transaction('rw', db.transactions, async () => {
     for (const t of txns) await deleteTransaction(t)
   })
 }

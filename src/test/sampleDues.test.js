@@ -8,6 +8,7 @@ import { buildDueItems, summarizeDues, KIND_LOAN, KIND_INSURANCE, KIND_SUBSCRIPT
 import { accountBalance, groupByAccount } from '../lib/ledger.js'
 import { remainingAmount, nextDueDate } from '../lib/loans.js'
 import { todayISO } from '../lib/format.js'
+import { loadDerivedLoans } from '../db/loanService.js'
 
 afterEach(async () => { await deleteAllData() })
 
@@ -16,7 +17,7 @@ async function items() {
   const txns = await db.transactions.toArray()
   const by = groupByAccount(txns)
   return buildDueItems({
-    subscriptions: await db.subscriptions.toArray(), policies: await db.insurancePolicies.toArray(), loans: await db.loans.toArray(),
+    subscriptions: await db.subscriptions.toArray(), policies: await db.insurancePolicies.toArray(), loans: await loadDerivedLoans(),
     cards: accounts.filter((a) => a.type === 'credit').map((a) => ({ account: a, balance: accountBalance(a, by.get(a.id) || []), txns: by.get(a.id) || [] })),
     txns,
   }, { today: todayISO() })
@@ -25,12 +26,16 @@ async function items() {
 describe('sample data with dues', () => {
   it('adds one loan the sample user owes, flagged as sample, with a real schedule', async () => {
     await loadSampleData()
-    const loans = await db.loans.toArray()
+    const loans = await loadDerivedLoans()
     expect(loans.length).toBe(1)
     expect(loans[0].isSample).toBe(1)
     expect(Number.isInteger(loans[0].monthlyDue)).toBe(true)
     expect(typeof nextDueDate(loans[0])).toBe('string')
-    expect(remainingAmount(loans[0])).toBe(loans[0].originalAmount - loans[0].monthlyDue * loans[0].monthsPaid)
+    // Four installments paid before PesoLens began tracking: a frozen number, with no counter on the row.
+    expect(loans[0].paidBeforeTracking).toBe(4)
+    expect(loans[0].monthsPaid).toBeUndefined()
+    expect(loans[0].installmentsPaid).toBe(4)
+    expect(remainingAmount(loans[0])).toBe(loans[0].originalAmount - loans[0].monthlyDue * 4)
   })
 
   it('the sample card has a due day', async () => {

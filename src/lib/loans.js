@@ -1,15 +1,17 @@
 // loans.js — track fixed-installment loans (personal loans, auto loans, etc.)
-// A loan's remaining balance is always derived from how many monthly
-// installments have been paid — never stored — so it's automatically correct
-// whenever "months paid" changes, per the project's "computed, never stored"
-// convention (see insurance.js / subscriptions.js).
+// A loan's remaining balance is always derived from how many monthly installments have been paid — never stored.
+// And so is the number of installments paid: it is `paidBeforeTracking` (frozen once, for what was paid before
+// PesoLens recorded payments) plus what the payments recorded against the loan account for. Nothing bumps a
+// counter, so deleting a payment takes its installment back with no extra code. Every page reads the derived
+// figure as `installmentsPaid` (see deriveLoans); the old stored `monthsPaid` counter is kept on old rows only so
+// the upgrade can freeze it, and is never read for a figure.
 
 import { addMonthsISO, monthKey, todayISO } from './format.js'
 import { dueStatus, sumPaid } from './dueStatus.js'
 
 /** Amount still owed, in centavos. Never negative even if over-paid. */
 export function remainingAmount(loan) {
-  const paid = (loan.monthlyDue || 0) * (loan.monthsPaid || 0)
+  const paid = (loan.monthlyDue || 0) * (loan.installmentsPaid || 0)
   return Math.max(0, (loan.originalAmount || 0) - paid)
 }
 
@@ -25,7 +27,7 @@ export function isPaidOff(loan) {
  */
 export function nextDueDate(loan) {
   if (!loan.startDate || isPaidOff(loan)) return null
-  const due = addMonthsISO(loan.startDate, loan.monthsPaid || 0)
+  const due = addMonthsISO(loan.startDate, loan.installmentsPaid || 0)
   if (loan.endDate && due > loan.endDate) return null
   return due
 }
@@ -93,14 +95,14 @@ export function installmentComplete(loan, txns, dueFor) {
  * number ('#3' is the third). Payments are recorded against this key, so part payments add up to the right one.
  */
 export function loanInstallmentKey(loan) {
-  return nextDueDate(loan) ?? `#${(loan.monthsPaid || 0) + 1}`
+  return nextDueDate(loan) ?? `#${(loan.installmentsPaid || 0) + 1}`
 }
 
 /**
  * The next installment as a due: its date (null when the loan has no schedule), amount, what is paid toward it and
  * what is left. Null once the loan is paid off, or when the loan has a schedule that has ended. The remaining
  * BALANCE of the loan does not move on a part payment — only when a whole installment is complete does
- * `monthsPaid` go up.
+ * `installmentsPaid` go up.
  */
 export function loanDue(loan, txns, { today = todayISO() } = {}) {
   if (isPaidOff(loan)) return null
@@ -111,4 +113,96 @@ export function loanDue(loan, txns, { today = todayISO() } = {}) {
   const payments = (txns || []).filter((t) => t.loanId === loan.id && t.dueFor === installmentKey)
   const s = dueStatus({ dueDate: scheduled, amount, paid: sumPaid(payments) }, today)
   return { dueDate: scheduled, installmentKey, amount, status: s.status, paid: s.paid, remaining: s.remaining, payments }
+}
+
+// ---- Installments paid: derived from the payments, never a counter -----------------------------------------------
+
+/**
+ * What the payments recorded against a loan account for, in whole installments:
+ *   completed — installments (by due date, or '#N' for a loan with no schedule) whose payments reach their amount.
+ *               Counted as installments, not pesos, so paying double against one installment is still one.
+ *   legacy    — payments recorded before installments were tracked by date (no `dueFor`). Each counted a whole month
+ *               when it was saved, and removing one takes that month back, so each counts one — on its own, never
+ *               folded into the frozen number.
+ */
+export function trackedInstallments(loan, txns) {
+  const rows = (txns || []).filter((t) => t.loanId === loan.id)
+  const keys = new Set(rows.filter((t) => t.dueFor).map((t) => t.dueFor))
+  let completed = 0
+  for (const key of keys) if (installmentComplete(loan, rows, key)) completed += 1
+  const legacy = rows.filter((t) => !t.dueFor).length
+  return { completed, legacy, total: completed + legacy }
+}
+
+// The frozen number. A row that has not been given one yet (an old backup, a loan saved by the old version) is
+// treated as the old counter said: its stored months paid, less what the payments already account for. That keeps
+// it showing what it always showed until the number is frozen on its first payment, restore or upgrade.
+function offsetOf(loan, tracked) {
+  return typeof loan.paidBeforeTracking === 'number' ? loan.paidBeforeTracking : (loan.monthsPaid || 0) - tracked.total
+}
+
+/** Installments paid: the frozen number plus what the payments account for. Only the TOTAL is held at zero or more —
+ *  a negative frozen number is legitimate (the user set "months paid" below their recorded payments). */
+export function installmentsPaidOf(loan, txns) {
+  const tracked = trackedInstallments(loan, txns)
+  return Math.max(0, offsetOf(loan, tracked) + tracked.total)
+}
+
+function groupByLoan(txns) {
+  const by = new Map()
+  for (const t of txns || []) {
+    if (t.loanId == null) continue
+    if (!by.has(t.loanId)) by.set(t.loanId, [])
+    by.get(t.loanId).push(t)
+  }
+  return by
+}
+
+/** The loans with `installmentsPaid` worked out from `txns`. This is what every page and service reads. */
+export function deriveLoans(loans, txns) {
+  const by = groupByLoan(txns)
+  return (loans || []).map((l) => ({ ...l, installmentsPaid: installmentsPaidOf(l, by.get(l.id) || []) }))
+}
+
+/**
+ * Patches that freeze `paidBeforeTracking` on every loan that lacks it, so the installments paid it shows does not
+ * change: stored months paid, less what the payments already account for. Run once by the upgrade, and after a
+ * restore that brings back old loan rows. A loan that already has the number is left alone.
+ */
+export function backfillPaidBeforeTracking(loans, txns) {
+  const by = groupByLoan(txns)
+  return (loans || [])
+    .filter((l) => typeof l.paidBeforeTracking !== 'number')
+    .map((l) => ({ id: l.id, paidBeforeTracking: (l.monthsPaid || 0) - trackedInstallments(l, by.get(l.id) || []).total }))
+}
+
+/** The plain figures the migration gate compares before and after: if any of these moved, the upgrade is cancelled. */
+export function loanFigures(loan, today = todayISO()) {
+  return {
+    remaining: remainingAmount(loan),
+    nextDue: nextDueDate(loan),
+    installmentKey: loanInstallmentKey(loan),
+    monthsLeft: monthsRemaining(loan),
+    paidOff: isPaidOff(loan),
+    status: loanStatus(loan, today),
+  }
+}
+
+/**
+ * What the loan form saves. The form shows the TOTAL installments paid so far (before PesoLens, plus the payments
+ * recorded here); what is stored is only the part PesoLens cannot see — `paidBeforeTracking` — because the recorded
+ * payments count by themselves. `tracked` is how many installments those payments account for.
+ *   · a new loan: the total entered is the frozen number
+ *   · total unchanged: the frozen number is left exactly as it was (even negative), so saving a note moves nothing
+ *   · total changed: refused if it is below `tracked` (delete a payment to take an installment back); otherwise the
+ *     frozen number becomes the total less `tracked`
+ */
+export function paidBeforeTrackingFromEntry({ loan, entered, tracked }) {
+  if (!loan) return { ok: true, value: entered }
+  if (entered !== (loan.installmentsPaid || 0)) {
+    if (entered < tracked) return { ok: false, tracked }
+    return { ok: true, value: entered - tracked }
+  }
+  if (typeof loan.paidBeforeTracking === 'number') return { ok: true, value: loan.paidBeforeTracking }
+  return { ok: true, value: entered - tracked }
 }

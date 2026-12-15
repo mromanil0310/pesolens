@@ -92,7 +92,8 @@ describe('db v5 → v6 migration (receivables)', () => {
     old.close()
     const migrated = applySchema(new Dexie(name))
     const log = (await migrated.meta.get('migrationLog')).value
-    expect(log.length).toBe(1)
+    // A v5 database now goes on to v7 in the same open, so the log holds both steps; v6 is the first.
+    expect(log.map((e) => e.to)).toEqual([6, 7])
     expect(log[0].from).toBe(5)
     expect(log[0].to).toBe(6)
     expect(log[0].ok).toBe(true)
@@ -112,7 +113,7 @@ describe('db v5 → v6 migration (receivables)', () => {
     const before = await snap(first)
     first.close()
     const second = applySchema(new Dexie(name))
-    expect((await second.meta.get('migrationLog')).value.length).toBe(1)
+    expect((await second.meta.get('migrationLog')).value.length).toBe(2) // v6 and v7, once each
     expect(compareSnapshots(before, await snap(second)).ok).toBe(true)
     await second.delete()
   })
