@@ -2,7 +2,7 @@
 // Everything here is derived from the same transactions the reports use, so a
 // figure on the Dashboard can always be traced back to its records.
 
-import { availableFunds } from './ledger.js'
+import { availableFunds, netWorth, liabilityTotal } from './ledger.js'
 import { lastDayOfMonth, monthKey } from './format.js'
 import { isTransfer } from './analytics.js'
 import { transactionsLink } from './txnFilters.js'
@@ -52,6 +52,17 @@ export function monthEndISO(key) {
  */
 export function balanceAsOf(accounts, txns, key) {
   return availableFunds(accounts, txns, { asOf: monthEndISO(key) })
+}
+
+/**
+ * What you have minus what you owe at the end of a month: every asset account's balance less every credit card and
+ * loan balance, both as of the month's last day. `owed` is the debt half, so the figure can be checked against the
+ * Available balance beside it. It is built from the ledger's own sums and uses balances only: nothing you expect
+ * (receivables) or have scheduled (dues) is counted. An overpaid card makes `owed` negative, which raises the net.
+ */
+export function netPositionAsOf(accounts, txns, key) {
+  const opts = { asOf: monthEndISO(key) }
+  return { net: netWorth(accounts || [], txns || [], opts), owed: liabilityTotal(accounts || [], txns || [], opts) }
 }
 
 /** The latest `limit` transactions dated in a month, newest first (same-day ties: newest entry first). */

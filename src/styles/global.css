@@ -429,7 +429,7 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 
 /* ---- Dashboard ---- */
 .page-head p { max-width: 62ch; }
-.summary { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 1px; padding: 0; overflow: hidden; background: var(--line); }
+.summary { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr 1fr; gap: 1px; padding: 0; overflow: hidden; background: var(--line); }
 .summary > div { background: var(--surface); padding: 20px 22px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .summary .label { font-size: var(--fs-caption); color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .summary .value { font-size: var(--fs-value); font-weight: 700; letter-spacing: -0.02em; color: var(--heading); font-variant-numeric: tabular-nums; }
@@ -440,7 +440,9 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 .metric-icon { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink-soft); flex: none; }
 .metric-icon.in { background: var(--good-bg); color: var(--good); }
 .metric-icon.out { background: var(--warn-bg); color: var(--warn); }
-@media (max-width: 860px) { .summary { grid-template-columns: 1fr 1fr; } .summary .lead, .summary > div:last-child { grid-column: 1 / -1; } .summary > div { padding: 16px 18px; } .summary .lead .value { font-size: var(--fs-headline); } }
+/* Five figures only fit side by side on a wide screen; below that the net result takes a row of its own and the four pieces share the next. */
+@media (max-width: 1359px) { .summary { grid-template-columns: repeat(4, 1fr); } .summary .lead { grid-column: 1 / -1; } }
+@media (max-width: 860px) { .summary { grid-template-columns: 1fr 1fr; } .summary .lead, .summary > div:last-child:nth-child(even) { grid-column: 1 / -1; } .summary > div { padding: 16px 18px; } .summary .lead .value { font-size: var(--fs-headline); } }
 .donut-total { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; line-height: 1.25; }
 .donut-total b { font-size: var(--fs-ui); color: var(--heading); font-variant-numeric: tabular-nums; }
 .cat-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 6px 0; align-items: center; }

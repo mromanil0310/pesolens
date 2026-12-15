@@ -5,7 +5,7 @@ import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid,
 } from 'recharts'
 import {
-  TrendingUp, TrendingDown, PiggyBank, ArrowRight, Upload, Sparkles, ArrowLeftRight, Lightbulb,
+  TrendingUp, TrendingDown, PiggyBank, ArrowRight, Upload, Sparkles, ArrowLeftRight, Lightbulb, Scale,
 } from 'lucide-react'
 import { useChartPalette } from '../state/useTheme.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
@@ -20,7 +20,7 @@ import { formatDate, currentMonthKey, formatMonth, addMonths, monthPhrase, previ
 import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
 import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
 import {
-  categoriesWithOther, balanceAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
+  categoriesWithOther, balanceAsOf, netPositionAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
   spendingTrend, trendLabel,
 } from '../lib/dashboardFigures.js'
 import { transactionsLink } from '../lib/txnFilters.js'
@@ -63,6 +63,7 @@ export default function Dashboard() {
 
   // Money you hold at the end of the month being viewed (not always "today").
   const available = balanceAsOf(accounts, txns, activeMonth)
+  const position = netPositionAsOf(accounts, txns, activeMonth)
   const isCurrentMonth = activeMonth === currentMonthKey()
 
   // Every peso of Money Out is accounted for: the smallest categories fold into one "Other" row.
@@ -128,6 +129,11 @@ export default function Dashboard() {
               <span className="label"><span className="metric-icon"><PiggyBank size={15} /></span> Available balance</span>
               <span className="value">{formatPeso(available)}</span>
               {!isCurrentMonth && <span className="note">As of {formatDate(monthEndISO(activeMonth))}</span>}
+            </div>
+            <div>
+              <span className="label"><span className="metric-icon"><Scale size={15} /></span> Net position</span>
+              <span className={`value ${position.net < 0 ? 'neg' : ''}`}>{formatPeso(position.net)}</span>
+              <span className="note">{position.owed > 0 ? `After ${formatPeso(position.owed)} owed` : 'Nothing owed'}</span>
             </div>
           </div>
 
