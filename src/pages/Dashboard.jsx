@@ -31,7 +31,7 @@ import OnboardingTour from '../components/Onboarding.jsx'
 
 /** One amount in the summary strip. It never wraps: the style shrinks it to its box by the length of the text. */
 function SummaryFigure({ text, tone = '' }) {
-  return <span className={`value ${tone}`} style={{ '--chars': text.length }}>{text}</span>
+  return <span className="figure"><span className={`value ${tone}`} style={{ '--chars': text.length }}>{text}</span></span>
 }
 
 export default function Dashboard() {

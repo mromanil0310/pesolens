@@ -441,7 +441,7 @@ Build of `78c8f90` published to `gh-pages` as `2220351` (was `d470659`), live at
 - **The upgrade does not wait for "Reload":** the page is fetched network-first, so the new code and the database upgrade run on a user's next online visit.
 - **NOT RUN:** the live page was not opened as an app in a browser (the in-app browser holds non-sample records for that address, left un-upgraded); a physical phone; a real user's database.
 
-## Seven fixes from the UI assessment (done, uncommitted)
+## Seven fixes from the UI assessment (on ux/assessment-fixes, not deployed)
 
 Assessment score 26/40. User approved all seven.
 
@@ -459,7 +459,8 @@ Open:
 - Subscription suggestions dismissed while looking at demo spending (named after demo merchants) stay after removal, and would keep hiding those merchants.
 - A lending or expected-income record the user made against a demo account stays after removal but cannot take a payment (the account is gone, and there is no way to reassign it). This was so before the change too.
 
-## Dashboard summary figures stay on one line (done, uncommitted)
+## Dashboard summary figures stay on one line (on ux/assessment-fixes, not deployed)
 
 A large net result broke into "+" and the amount. All five figures in the strip are now `nowrap` and size to their own box (container query units), up to the usual 34px / 20px. `typeScale.test.js` allows that one form; DESIGN.md records it.
 
+The strip's cells share label, amount and note rows (CSS subgrid), so they line up. Checked at 1440, 1100 and 375px.

@@ -436,15 +436,17 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 /* An intro that should stay on one line wherever the window is wide enough for it. */
 .page-head.wide p { max-width: none; }
 .summary { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr 1fr; gap: 1px; padding: 0; overflow: hidden; background: var(--line); }
-.summary > div { background: var(--surface); padding: 20px 22px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* Each cell shares three rows with its neighbours (label, amount, note) so they line up across the strip. */
+.summary > div { background: var(--surface); padding: 20px 22px; display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); row-gap: 8px; min-width: 0; }
 .summary .label { font-size: var(--fs-caption); color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .summary .value { font-size: var(--fs-value); font-weight: 700; letter-spacing: -0.02em; color: var(--heading); font-variant-numeric: tabular-nums; }
 .summary .lead .value { font-size: var(--fs-display); letter-spacing: -0.03em; }
 .summary .value.pos { color: var(--good); }
 .summary .value.neg { color: var(--danger); }
 /* Figures stay on one line and shrink as the amount grows: each box is measured, not the screen. */
-.summary > div { container-type: inline-size; }
-.summary .value { white-space: nowrap; font-size: min(var(--fs-value), calc(100cqi / (var(--chars, 12) * 0.6))); }
+/* The box sits at the bottom of the amount row, which puts big and small figures on nearly one baseline. */
+.summary .figure { container-type: inline-size; align-self: end; }
+.summary .value { display: block; line-height: 1; white-space: nowrap; font-size: min(var(--fs-value), calc(100cqi / (var(--chars, 12) * 0.6))); }
 .summary .lead .value { font-size: min(var(--fs-display), calc(100cqi / (var(--chars, 12) * 0.6))); }
 .summary .note { font-size: var(--fs-caption); color: var(--muted); }
 .metric-icon { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink-soft); flex: none; }

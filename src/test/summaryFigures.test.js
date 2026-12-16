@@ -17,9 +17,15 @@ describe('the summary strip figures', () => {
   })
 
   it('never wrap, and size to their own box up to the usual size', () => {
-    expect(css.includes('.summary > div { container-type: inline-size; }')).toBe(true)
-    expect(css.includes(`.summary .value { white-space: nowrap; font-size: min(var(--fs-value), ${fit}); }`)).toBe(true)
+    expect(css.includes('.summary .figure { container-type: inline-size; align-self: end; }')).toBe(true)
+    expect(css.includes(`.summary .value { display: block; line-height: 1; white-space: nowrap; font-size: min(var(--fs-value), ${fit}); }`)).toBe(true)
     expect(css.includes(`.summary .lead .value { font-size: min(var(--fs-display), ${fit}); }`)).toBe(true)
     expect(css.includes(`.summary .lead .value { font-size: min(var(--fs-headline), ${fit}); }`)).toBe(true)
+  })
+
+  it('put labels, amounts and notes on shared rows, so the cells line up', () => {
+    const cell = css.split('\n').find((l) => l.startsWith('.summary > div {'))
+    expect(cell.includes('grid-row: span 3; grid-template-rows: subgrid;')).toBe(true)
+    expect(page.includes('<span className="figure">')).toBe(true)
   })
 })
