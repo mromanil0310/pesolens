@@ -214,6 +214,8 @@ the build if one does. Four weights only: 400, 500, 600, 700.
 **The Numbers-First Rule.** Money is the largest, heaviest text on a card; its label is small
 and muted, never the other way round.
 
+**The One-Line Figure Rule.** A figure in the Dashboard summary strip never wraps. When the amount is too long for its box it shrinks to fit, capped at its usual step of the scale. It is the only size outside the scale.
+
 **The System-Fonts-Only Rule.** No web fonts. The privacy policy and offline use both depend
 on the app loading nothing external.
 

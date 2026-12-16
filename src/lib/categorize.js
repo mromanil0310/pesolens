@@ -51,3 +51,20 @@ export function deriveType({ amount, category, isTransfer }) {
   if (isTransfer || category === 'Internal Transfer') return 'transfer'
   return (amount || 0) >= 0 ? 'income' : 'expense'
 }
+
+/** A category picked by hand on the import review. Returns a new record; `picked` keeps its picker on screen. */
+export function applyCategory(record, category) {
+  return {
+    ...record,
+    category,
+    type: deriveType({ amount: record.amount, category, isTransfer: false }),
+    needsReview: category === 'Uncategorized',
+    picked: true,
+  }
+}
+
+/** Category names for a row's picker: by direction, plus Uncategorized and whatever the row already has. */
+export function categoryChoices(categories, record) {
+  const kind = record.amount > 0 ? 'income' : 'expense'
+  return [...new Set([...(categories || []).filter((c) => c.kind === kind).map((c) => c.name), 'Uncategorized', record.category])]
+}

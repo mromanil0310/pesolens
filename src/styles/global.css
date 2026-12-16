@@ -300,6 +300,7 @@ table.data tr:hover td { background: var(--surface-2); }
 .amt { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .amt.in { color: var(--good); }
 .amt.out { color: var(--ink); }
+.amt.moved { color: var(--ink-soft); }
 
 /* ---- Badges / pills ---- */
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-caption); font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); white-space: nowrap; }
@@ -309,6 +310,7 @@ table.data tr:hover td { background: var(--surface-2); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.transfer { background: var(--surface-2); color: var(--muted); }
 /* The import steps sit under the Receipt Inbox tabs, so they are as tall as them. */
+.dropzone { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 28px 20px; border: 2px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-2); color: inherit; font: inherit; text-align: center; cursor: pointer; }
 .step-row .badge { min-height: var(--control-h-sm); padding: 4px 12px; }
 .cat-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 
@@ -440,13 +442,17 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 .summary .lead .value { font-size: var(--fs-display); letter-spacing: -0.03em; }
 .summary .value.pos { color: var(--good); }
 .summary .value.neg { color: var(--danger); }
+/* Figures stay on one line and shrink as the amount grows: each box is measured, not the screen. */
+.summary > div { container-type: inline-size; }
+.summary .value { white-space: nowrap; font-size: min(var(--fs-value), calc(100cqi / (var(--chars, 12) * 0.6))); }
+.summary .lead .value { font-size: min(var(--fs-display), calc(100cqi / (var(--chars, 12) * 0.6))); }
 .summary .note { font-size: var(--fs-caption); color: var(--muted); }
 .metric-icon { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink-soft); flex: none; }
 .metric-icon.in { background: var(--good-bg); color: var(--good); }
 .metric-icon.out { background: var(--warn-bg); color: var(--warn); }
 /* Five figures only fit side by side on a wide screen; below that the net result takes a row of its own and the four pieces share the next. */
 @media (max-width: 1359px) { .summary { grid-template-columns: repeat(4, 1fr); } .summary .lead { grid-column: 1 / -1; } }
-@media (max-width: 860px) { .summary { grid-template-columns: 1fr 1fr; } .summary .lead, .summary > div:last-child:nth-child(even) { grid-column: 1 / -1; } .summary > div { padding: 16px 18px; } .summary .lead .value { font-size: var(--fs-headline); } }
+@media (max-width: 860px) { .summary { grid-template-columns: 1fr 1fr; } .summary .lead, .summary > div:last-child:nth-child(even) { grid-column: 1 / -1; } .summary > div { padding: 16px 18px; } .summary .lead .value { font-size: min(var(--fs-headline), calc(100cqi / (var(--chars, 12) * 0.6))); } }
 .donut-total { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; line-height: 1.25; }
 .donut-total b { font-size: var(--fs-ui); color: var(--heading); font-variant-numeric: tabular-nums; }
 /* A long category list in two columns: read down the left, then the right. One column on a phone. */
@@ -467,6 +473,8 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 /* ---- Backup reminder ---- */
 .banner.nudge > svg { flex: none; margin-top: 2px; }
 .banner.nudge .btn.ghost { background: transparent; }
+.banner.nudge .link-btn { color: inherit; text-decoration: underline; min-height: var(--control-h-sm); }
+.banner.nudge summary { cursor: pointer; }
 
 /* ---- Bulk edit on Transactions ---- */
 input[type="checkbox"].sel-box { width: 18px; height: 18px; padding: 0; flex: none; }

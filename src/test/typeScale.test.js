@@ -57,6 +57,9 @@ describe('type scale — the stylesheet uses only the scale', () => {
       const v = m[1].trim()
       const step = /^var\((--fs-[a-z]+)\)$/.exec(v)
       if (v === 'inherit') continue
+      // One exception: a figure that shrinks to fit its box, never above a step of the scale (DESIGN.md → Typography).
+      const fitted = /^min\(var\((--fs-[a-z]+)\), calc\(100cqi \/ \(var\(--chars, 12\) \* 0\.6\)\)\)$/.exec(v)
+      if (fitted && fitted[1] in SCALE) continue
       if (!step || !(step[1] in SCALE)) bad.push(v)
     }
     expect(bad).toEqual([])

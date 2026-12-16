@@ -3,7 +3,7 @@
 // completely and is never mixed with real imported data.
 
 import { db, createAccount, setMeta, dedupeHash } from './db.js'
-import { currentMonthKey, addMonths } from '../lib/format.js'
+import { todayISO, addMonths } from '../lib/format.js'
 import { suggestCategory, looksLikeTransfer, deriveType } from '../lib/categorize.js'
 import { createLoanReceivable, collectLoan, createExpectedIncome } from './receivableService.js'
 
@@ -14,9 +14,10 @@ function dateOf(monthKey, day) {
   return `${y}-${m}-${String(day).padStart(2, '0')}`
 }
 
-export async function loadSampleData() {
-  // Three months ending with the current month.
-  const m0 = currentMonthKey()
+export async function loadSampleData({ today = todayISO() } = {}) {
+  // Three months ending with the current month. Nothing is dated after today: money that has not moved yet
+  // would be counted in this month's totals and balances.
+  const m0 = today.slice(0, 7)
   const m1 = addMonths(m0, -1)
   const m2 = addMonths(m0, -2)
   const months = [m2, m1, m0]
@@ -33,6 +34,7 @@ export async function loadSampleData() {
   let transferSeq = 1
   const add = (accountId, month, day, desc, pesosAmount, opts = {}) => {
     const date = dateOf(month, day)
+    if (date > today) return
     const amount = peso(pesosAmount)
     txns.push({ accountId, date, desc, amount, ...opts })
   }
@@ -136,8 +138,8 @@ export async function loadSampleData() {
   // Pre-detect a couple of confirmed subscriptions so the Subscriptions page
   // isn't empty in the demo.
   await db.subscriptions.bulkAdd([
-    { name: 'Netflix', merchantKey: 'netflixcom', amount: peso(549), frequency: 'monthly', nextDate: dateOf(addMonths(m0, 1), 6), category: 'Subscriptions', accountId: card, status: 'confirmed', count: 3, lastDate: dateOf(m0, 6), isSample: 1, createdAt: Date.now() },
-    { name: 'Spotify', merchantKey: 'spotify', amount: peso(194), frequency: 'monthly', nextDate: dateOf(addMonths(m0, 1), 6), category: 'Subscriptions', accountId: card, status: 'confirmed', count: 3, lastDate: dateOf(m0, 6), isSample: 1, createdAt: Date.now() },
+    { name: 'Netflix', merchantKey: 'netflixcom', amount: peso(549), frequency: 'monthly', nextDate: dateOf(addMonths(m0, 1), 6), category: 'Subscriptions', accountId: card, status: 'confirmed', count: 3, lastDate: dateOf(today >= dateOf(m0, 6) ? m0 : m1, 6), isSample: 1, createdAt: Date.now() },
+    { name: 'Spotify', merchantKey: 'spotify', amount: peso(194), frequency: 'monthly', nextDate: dateOf(addMonths(m0, 1), 6), category: 'Subscriptions', accountId: card, status: 'confirmed', count: 3, lastDate: dateOf(today >= dateOf(m0, 6) ? m0 : m1, 6), isSample: 1, createdAt: Date.now() },
   ])
 
   // Insurance policies, matching the premium transactions seeded above.
@@ -160,7 +162,7 @@ export async function loadSampleData() {
     borrower: 'Ana (sample)', amount: peso(5000), dateLent: dateOf(m1, 12), expectedDate: dateOf(addMonths(m0, 1), 12),
     accountId: bdo, notes: 'Sample loan', isSample: true,
   })
-  await collectLoan(lent.receivableId, { amount: peso(2000), date: dateOf(m0, 3), accountId: bdo, notes: 'Sample repayment' })
+  await collectLoan(lent.receivableId, { amount: peso(2000), date: [dateOf(m0, 3), today].sort()[0], accountId: bdo, notes: 'Sample repayment' })
   await createLoanReceivable({
     borrower: 'Ben (sample)', amount: peso(1500), dateLent: dateOf(m2, 20), expectedDate: dateOf(m1, 20),
     accountId: gcash, notes: 'Sample loan, past its date', isSample: true,

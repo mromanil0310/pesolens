@@ -5,7 +5,8 @@ import {
   Shield, Database, Download, Upload, Trash2, Tag, Sparkles, History, Plus, X,
   FileSpreadsheet, AlertTriangle, Info, HardDriveDownload, Wand2,
 } from 'lucide-react'
-import { db, clearSampleData, deleteAllData } from '../db/db.js'
+import { db, clearSampleData, previewSampleRemoval, deleteAllData } from '../db/db.js'
+import { sampleRemovalMessage } from '../lib/sampleRemoval.js'
 import {
   useCategories, useRules, useImportBatches, useAccounts, useTransactions, useMeta, useToast,
 } from '../state/store.jsx'
@@ -106,8 +107,8 @@ export default function Settings() {
         {sampleLoaded ? (
           <div className="row between wrap" style={{ gap: 10 }}>
             <p className="small muted" style={{ margin: 0 }}>Sample data is loaded so you can explore. It's clearly labelled and never mixed with your real records.</p>
-            <Button variant="danger" onClick={() => setConfirmModal({
-              title: 'Remove sample data?', body: 'This removes only the demo accounts and transactions. Your own imported data stays.',
+            <Button variant="danger" onClick={async () => setConfirmModal({
+              title: 'Remove sample data?', body: sampleRemovalMessage(await previewSampleRemoval()),
               action: async () => { await clearSampleData(); toast.push('Sample data removed.', 'good') },
             })}>Remove sample data</Button>
           </div>

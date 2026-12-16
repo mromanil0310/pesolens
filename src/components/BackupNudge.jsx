@@ -40,11 +40,13 @@ export default function BackupNudge({ mode }) {
       <ShieldAlert size={18} />
       <div style={{ flex: 1, minWidth: 220 }}>
         <div>{backupNudgeText(status, mode)}</div>
-        {persisted === false && <div className="small" style={{ marginTop: 4, opacity: 0.9 }}>{NOT_PERSISTED_NOTE}</div>}
-        <div className="row wrap" style={{ gap: 8, marginTop: 10 }}>
+        {persisted === false && mode !== 'mobile' && (
+          <details className="small" style={{ marginTop: 4 }}><summary>This browser may clear your data</summary>{NOT_PERSISTED_NOTE}</details>
+        )}
+        <div className="row wrap" style={{ gap: 8, marginTop: 8, alignItems: 'center' }}>
           {mode === 'mobile' && <Link to="/send" className="btn primary sm">Send to computer</Link>}
           <Link to="/settings" className={`btn sm ${mode === 'mobile' ? 'ghost' : 'primary'}`}>Back up now</Link>
-          <button type="button" className="btn ghost sm" onClick={() => setMeta('backupNudgeSnoozedUntil', Date.now() + SNOOZE_MS)}>Remind me tomorrow</button>
+          <button type="button" className="link-btn small" onClick={() => setMeta('backupNudgeSnoozedUntil', Date.now() + SNOOZE_MS)}>Remind me tomorrow</button>
         </div>
       </div>
     </div>

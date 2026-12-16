@@ -11,7 +11,7 @@ import { useChartPalette } from '../state/useTheme.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
 import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, inMonth, spendingByCategory,
-  monthlyTrend, availableMonths, buildInsights,
+  monthlyTrend, availableMonths, buildInsights, amountTone,
 } from '../lib/analytics.js'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { formatPeso, formatPesoCompact } from '../lib/money.js'
@@ -28,6 +28,11 @@ import { reportsLink, resolveMonth } from '../lib/monthLinks.js'
 import { tipStyle, CHART_TEXT } from '../lib/chartStyle.js'
 import { categoryColor } from '../state/store.jsx'
 import OnboardingTour from '../components/Onboarding.jsx'
+
+/** One amount in the summary strip. It never wraps: the style shrinks it to its box by the length of the text. */
+function SummaryFigure({ text, tone = '' }) {
+  return <span className={`value ${tone}`} style={{ '--chars': text.length }}>{text}</span>
+}
 
 export default function Dashboard() {
   const accounts = useAccounts()
@@ -113,26 +118,26 @@ export default function Dashboard() {
           <div className="card summary mb">
             <div className="lead">
               <span className="label">Net {monthPhrase(activeMonth)}</span>
-              <span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span>
+              <SummaryFigure text={formatPeso(net, { sign: true })} tone={net >= 0 ? 'pos' : 'neg'} />
               <span className="note">Savings rate {rate}%</span>
             </div>
             <div>
               <span className="label"><span className="metric-icon in"><TrendingUp size={15} /></span> Money In</span>
-              <span className="value">{formatPeso(income)}</span>
+              <SummaryFigure text={formatPeso(income)} />
             </div>
             <div>
               <span className="label"><span className="metric-icon out"><TrendingDown size={15} /></span> Money Out</span>
-              <span className="value">{formatPeso(expenses)}</span>
+              <SummaryFigure text={formatPeso(expenses)} />
               {spendTrend && <span className={`delta ${spendTrend.direction}`}>{trendLabel(spendTrend, previousMonthLabel(activeMonth))}</span>}
             </div>
             <div>
               <span className="label"><span className="metric-icon"><PiggyBank size={15} /></span> Available balance</span>
-              <span className="value">{formatPeso(available)}</span>
+              <SummaryFigure text={formatPeso(available)} />
               {!isCurrentMonth && <span className="note">As of {formatDate(monthEndISO(activeMonth))}</span>}
             </div>
             <div>
               <span className="label"><span className="metric-icon"><Scale size={15} /></span> Net position</span>
-              <span className={`value ${position.net < 0 ? 'neg' : ''}`}>{formatPeso(position.net)}</span>
+              <SummaryFigure text={formatPeso(position.net)} tone={position.net < 0 ? 'neg' : ''} />
               <span className="note">{position.owed > 0 ? `After ${formatPeso(position.owed)} owed` : 'Nothing owed'}</span>
             </div>
           </div>
@@ -209,7 +214,7 @@ export default function Dashboard() {
                     <div className="row-title t-ui">{t.description}</div>
                     <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? (movementLabel(t) || 'Transfer') : t.category}</div>
                   </div>
-                  <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>
+                  <span className={`amt ${amountTone(t)}`}>{formatPeso(t.amount, { sign: true })}</span>
                 </div>
               ))}
             </Card>

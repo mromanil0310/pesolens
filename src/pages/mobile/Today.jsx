@@ -9,6 +9,7 @@ import { formatPeso } from '../../lib/money.js'
 import { formatDate, todayISO, addDaysISO } from '../../lib/format.js'
 import { Card, Button, Modal, EmptyState, Spinner, Badge, CatDot } from '../../components/ui.jsx'
 import { categoryColor } from '../../state/store.jsx'
+import { amountTone } from '../../lib/analytics.js'
 
 export default function Today() {
   const accounts = useAccounts()
@@ -71,7 +72,7 @@ export default function Today() {
                 {t.exportedAt ? <> · <Badge>Sent</Badge></> : null}
               </div>
             </div>
-            <b className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</b>
+            <b className={`amt ${amountTone(t)}`}>{formatPeso(t.amount, { sign: true })}</b>
             <button className="icon-btn" onClick={() => setRemoving(t)} aria-label={`Delete ${t.description}`}><Trash2 size={17} /></button>
           </div>
         ))}
