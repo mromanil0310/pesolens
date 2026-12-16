@@ -1,14 +1,12 @@
 import { useState, useMemo } from 'react'
-import { HandCoins, CreditCard, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTriangle, Wallet } from 'lucide-react'
-import { db, createAccount, ACCOUNT_TYPES } from '../db/db.js'
-import { accountBalance, groupByAccount, cardsOwing, openingBalanceFor } from '../lib/ledger.js'
-import { deleteAccountWithTransactions } from '../db/transferService.js'
+import { HandCoins, Plus, Trash2, Pencil, CalendarClock, CheckCircle2, AlertTriangle, Wallet } from 'lucide-react'
+import { db, ACCOUNT_TYPES } from '../db/db.js'
+import { accountBalance, groupByAccount } from '../lib/ledger.js'
 import { useLoans, useAccounts, useTransactions, useToast } from '../state/store.jsx'
 import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, needsAttention, installmentFor, lastLoanPayment, loanDue, trackedInstallments, paidBeforeTrackingFromEntry } from '../lib/loans.js'
 import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
-import { cardStatus } from '../lib/creditCards.js'
-import { buildDueItems, cardDueItem, summarizeDues } from '../lib/dues.js'
-import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
+import { buildDueItems, summarizeDues } from '../lib/dues.js'
+import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
 import AccountModal from '../components/AccountModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
@@ -27,8 +25,6 @@ export default function Loans() {
   const [editing, setEditing] = useState(null)
   const [payingLoan, setPayingLoan] = useState(null)
   const [adjusting, setAdjusting] = useState(null) // a loan row
-  const [editingCard, setEditingCard] = useState(null) // account object or 'new'
-  const [payingCard, setPayingCard] = useState(null)
   const [editingDebt, setEditingDebt] = useState(null) // a loan-type account
 
   const txnsByAccount = useMemo(() => groupByAccount(txns), [txns])
@@ -42,15 +38,6 @@ export default function Loans() {
     }))
   }, [loans, txns])
 
-  const cardRows = useMemo(() => {
-    if (!accounts) return []
-    return accounts.filter((a) => a.type === 'credit').map((a) => {
-      const accTxns = txnsByAccount.get(a.id) || []
-      const balance = accountBalance(a, accTxns)
-      return { ...a, balance, ...cardStatus(balance, accTxns, a.dueDay), item: cardDueItem(a, balance, accTxns) }
-    })
-  }, [accounts, txnsByAccount])
-
   const debtRows = useMemo(() => {
     if (!accounts) return []
     return accounts.filter((a) => a.type === 'loan').map((a) => ({ ...a, balance: accountBalance(a, txnsByAccount.get(a.id) || []) }))
@@ -58,25 +45,12 @@ export default function Loans() {
 
   if (loans === null || accounts === null || txns === null) return <Spinner />
 
-  const cardsOwed = cardsOwing(accounts, txns).total
-  // "Due this month" is what is still unpaid among this month's loan installments and card dues — the same figure
-  // the Financial Dues page shows, from the same code (src/lib/dues.js).
-  const monthlyDue = summarizeDues(buildDueItems({
-    loans, txns,
-    cards: cardRows.map((c) => ({ account: c, balance: c.balance, txns: txnsByAccount.get(c.id) || [] })),
-  })).thisMonth.remaining
-  const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0) + cardsOwed
-  const loansNeedingAttention = rows.filter((r) => needsAttention(r)).length
-  const cardsNeedingAttention = cardRows.filter((c) => c.status === 'due' || c.status === 'overdue').length
-  const needsAttentionCount = loansNeedingAttention + cardsNeedingAttention
-  const needsAttentionLabel = () => {
-    const parts = []
-    if (cardsNeedingAttention > 0) parts.push(`${cardsNeedingAttention} credit card${cardsNeedingAttention === 1 ? '' : 's'}`)
-    if (loansNeedingAttention > 0) parts.push(`${loansNeedingAttention} loan${loansNeedingAttention === 1 ? '' : 's'}`)
-    return parts.length ? parts.join(', ') : 'Nothing due'
-  }
+  // "Due this month" is what is still unpaid among this month's loan installments — the same figure the Financial
+  // Dues page shows for loans, from the same code (src/lib/dues.js).
+  const monthlyDue = summarizeDues(buildDueItems({ loans, txns })).thisMonth.remaining
+  const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0)
+  const needingAttention = rows.filter((r) => needsAttention(r)).length
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
-  const payableAccounts = (accounts || []).filter((a) => a.type !== 'credit')
 
   async function remove(id) { await db.loans.delete(id); toast.push('Loan removed.', 'good') }
 
@@ -84,18 +58,17 @@ export default function Loans() {
     <>
       <DuesTabs />
       <div className="page-head row between wrap">
-        <div><h1>Loans &amp; Credit Cards</h1><p>Personal loans, auto loans, credit cards and other debts.</p></div>
+        <div><h1>Loans</h1><p>Personal loans, auto loans and other debts you pay back in fixed installments.</p></div>
         <div className="row" style={{ gap: 8 }}>
-          <Button variant="primary" onClick={() => setEditingCard('new')}><Plus size={18} /> Add credit card</Button>
           <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add loan</Button>
         </div>
       </div>
 
-      {(rows.length > 0 || cardRows.length > 0) && (
+      {rows.length > 0 && (
         <div className="grid cols-3 mb">
           <div className="card stat"><span className="label">Total remaining</span><span className="value">{formatPeso(totalRemaining)}</span></div>
           <div className="card stat"><span className="label">Due this month</span><span className="value">{formatPeso(monthlyDue)}</span></div>
-          <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: needsAttentionCount ? 'var(--warn)' : 'var(--good)' }}>{needsAttentionLabel()}</span></div>
+          <NeedsAttention count={needingAttention} singular="loan" />
         </div>
       )}
 
@@ -147,36 +120,6 @@ export default function Loans() {
       </Card>
       <p className="small muted mt">Remaining is a simplified estimate: Loaned Amount minus (Monthly Due × Installments Paid). It is not an interest or amortization schedule, so your lender's figure may differ.</p>
 
-      <Card title="Your credit cards" className="mt">
-        {cardRows.length === 0 ? (
-          <EmptyState icon={<CreditCard size={26} />} title="No credit cards tracked yet"
-            action={<Button variant="primary" onClick={() => setEditingCard('new')}><Plus size={18} /> Add your first credit card</Button>}>
-            Add a credit card and its current balance, and record a payment each month to keep it up to date.
-          </EmptyState>
-        ) : (
-          <div className="grid cols-2">
-            {cardRows.map((c) => (
-              <DueCard key={c.id} name={c.name} onEdit={() => setEditingCard(c)}
-                subtitle={c.institution}
-                amount={formatPeso(Math.max(0, c.balance))} tone={(c.status === 'due' || c.status === 'overdue') ? 'danger' : 'good'}
-                amountNote="owed"
-                status={c.status === 'none' || !c.item ? (
-                  <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> No balance owed</Badge>
-                ) : (
-                  <DueBadge item={c.item} />
-                )}
-                actions={c.item && c.item.status !== 'paid' && (
-                  <Button size="sm" variant="ghost" onClick={() => setPayingCard(c)}>
-                    <Wallet size={14} /> Record payment
-                  </Button>
-                )}
-                notes={[c.item?.statementDate && `Statement ${formatDate(c.item.statementDate)}: ${formatPeso(c.item.amount)}${c.item.minimumDue ? ` · minimum ${formatPeso(c.item.minimumDue)}` : ''}.`]} />
-            ))}
-          </div>
-        )}
-      </Card>
-      <p className="small muted mt">A credit card's amount owed is edited directly — it varies month to month with how the card is used — and recording a payment there marks it paid for that month.</p>
-
       {debtRows.length > 0 && (
         <>
           <Card title="Other debts" className="mt">
@@ -221,16 +164,6 @@ export default function Loans() {
         <AccountModal account={editingDebt} types={DEBT_TYPES}
           onClose={() => setEditingDebt(null)}
           onSaved={(msg) => { setEditingDebt(null); toast.push(msg, 'good') }} />
-      )}
-      {editingCard && (
-        <CreditCardModal card={editingCard === 'new' ? null : editingCard} txnsByAccount={txnsByAccount}
-          onClose={() => setEditingCard(null)}
-          onSaved={(msg) => { setEditingCard(null); toast.push(msg, 'good') }} />
-      )}
-      {payingCard && (
-        <RecordDueModal accounts={payableAccounts} item={{ ...payingCard.item, accountId: null }}
-          onClose={() => setPayingCard(null)}
-          onSaved={(msg) => { setPayingCard(null); toast.push(msg, 'good') }} />
       )}
     </>
   )
@@ -311,86 +244,3 @@ function LoanModal({ loan, accounts, onClose, onSaved }) {
     </Modal>
   )
 }
-
-/**
- * A credit card is a liability account (db.accounts, type 'credit') — this
- * just edits it with the loan-style fields, minus a loan amount or schedule.
- * Typing an amount owed recalibrates the account's opening balance so its
- * computed balance (openingBalance minus net transactions, same as anywhere
- * else in the app) comes out to exactly what was typed, taking into account
- * whatever transactions already exist on the account.
- */
-function CreditCardModal({ card, txnsByAccount, onClose, onSaved }) {
-  const toast = useToast()
-  const [name, setName] = useState(card?.name || '')
-  const [institution, setInstitution] = useState(card?.institution || '')
-  const [owed, setOwed] = useState(card ? String(toPesos(accountBalance(card, txnsByAccount.get(card.id) || []))) : '')
-  const [dueDay, setDueDay] = useState(card?.dueDay ? String(card.dueDay) : '')
-  const [statementDate, setStatementDate] = useState(card?.statementDate || '')
-  const [statementBalance, setStatementBalance] = useState(card?.statementBalance ? String(toPesos(card.statementBalance)) : '')
-  const [minimumDue, setMinimumDue] = useState(card?.minimumDue ? String(toPesos(card.minimumDue)) : '')
-  const [notes, setNotes] = useState(card?.notes || '')
-  const [confirmDelete, setConfirmDelete] = useState(false)
-
-  async function save() {
-    if (!name.trim()) return toast.push('Enter a name for this card.', 'warn')
-    const desiredBalance = toCentavos(owed)
-    const openingBalance = openingBalanceFor({ type: 'credit' }, txnsByAccount.get(card?.id) || [], desiredBalance)
-    const parsedDueDay = dueDay ? Math.max(1, Math.min(31, Math.round(Number(dueDay)))) : null
-    if (statementBalance && !statementDate) return toast.push('Add the date of the statement too.', 'warn')
-    const data = {
-      name: name.trim(), institution: institution.trim(), notes: notes.trim(), openingBalance, dueDay: parsedDueDay,
-      // The latest statement, if you want a payment measured against it. Optional; never changes what the card owes.
-      statementDate: statementDate || null, statementBalance: statementBalance ? toCentavos(statementBalance) : null,
-      minimumDue: minimumDue ? toCentavos(minimumDue) : null,
-    }
-    if (card) {
-      await db.accounts.update(card.id, data)
-      onSaved('Credit card updated.')
-    } else {
-      await createAccount({ ...data, type: 'credit' })
-      onSaved('Credit card added.')
-    }
-  }
-  async function remove() {
-    const count = await deleteAccountWithTransactions(card.id)
-    onSaved(`Credit card deleted${count ? ` with ${count} transaction${count === 1 ? '' : 's'}` : ''}.`)
-  }
-
-  return (
-    <Modal title={card ? 'Edit credit card' : 'Add credit card'} onClose={onClose}
-      footer={<>
-        {card && !card.isSample && (confirmDelete
-          ? <Button variant="danger" onClick={remove}><Trash2 size={16} /> Confirm delete</Button>
-          : <Button variant="danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete</Button>)}
-        <span className="spacer" />
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={save}>{card ? 'Save' : 'Add'}</Button>
-      </>}>
-      <div className="inline-fields">
-        <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. BPI Credit Card" autoFocus /></Field>
-        <Field label="Institution (optional)"><input value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="e.g. BPI" /></Field>
-      </div>
-      <div className="inline-fields">
-        <Field label="Amount owed right now (₱)" hint="Varies month to month — update it as your statement changes, or let a recorded payment bring it down.">
-          <input inputMode="decimal" value={owed} onChange={(e) => setOwed(e.target.value)} placeholder="0.00" />
-        </Field>
-        <Field label="Due day of month (optional)" hint="Recurring — which day it's due each month.">
-          <input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} placeholder="e.g. 15" />
-        </Field>
-      </div>
-      <div className="inline-fields">
-        <Field label="Latest statement date (optional)" hint="Payments made on or after this date count toward the statement.">
-          <input type="date" value={statementDate} onChange={(e) => setStatementDate(e.target.value)} />
-        </Field>
-        <Field label="Statement balance (₱, optional)">
-          <input inputMode="decimal" value={statementBalance} onChange={(e) => setStatementBalance(e.target.value)} placeholder="0.00" />
-        </Field>
-      </div>
-      <Field label="Minimum due (₱, optional)"><input inputMode="decimal" value={minimumDue} onChange={(e) => setMinimumDue(e.target.value)} placeholder="0.00" /></Field>
-      <Field label="Notes (optional)"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-      {card?.isSample && <div className="banner sample">This is sample data. Remove all sample data from Settings.</div>}
-    </Modal>
-  )
-}
-

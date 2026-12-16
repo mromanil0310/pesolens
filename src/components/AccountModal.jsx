@@ -1,5 +1,5 @@
 // AccountModal.jsx — add or edit an account. By default it offers only money-you-have types (cash, wallets, savings,
-// checking), because that is all the Accounts page holds. A loan kept as an account is edited from Loans & Cards,
+// checking), because that is all the Accounts page holds. A loan kept as an account is edited from Loans,
 // which passes its own list of types.
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'

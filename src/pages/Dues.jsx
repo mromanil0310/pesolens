@@ -7,21 +7,20 @@ import { Link, useNavigate } from 'react-router-dom'
 import { CalendarClock, Wallet } from 'lucide-react'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, useToast } from '../state/store.jsx'
 import { formatPeso } from '../lib/money.js'
-import { formatDate, todayISO, addDaysISO } from '../lib/format.js'
+import { formatDate, todayISO } from '../lib/format.js'
 import { accountBalance, groupByAccount } from '../lib/ledger.js'
-import { buildDueItems, summarizeDues, calendarGroups, KIND_LABEL, KINDS, KIND_SUBSCRIPTION, KIND_INSURANCE, KIND_CARD, KIND_LOAN } from '../lib/dues.js'
+import { buildDueItems, withinHorizon, dueHorizon, nextDueByKind, summarizeDues, calendarGroups, KIND_LABEL, KINDS, KIND_SUBSCRIPTION, KIND_INSURANCE, KIND_CARD, KIND_LOAN } from '../lib/dues.js'
 import { Card, Button, EmptyState, Spinner, Badge } from '../components/ui.jsx'
 import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
 
-// Where each kind of due is added and edited — the only three places Financial Dues links to.
+// Where each kind of due is added and edited — the only four places Financial Dues links to.
 const MANAGE = {
   [KIND_SUBSCRIPTION]: { to: '/subscriptions', label: 'Manage subscriptions' },
   [KIND_INSURANCE]: { to: '/insurance', label: 'Manage insurance' },
   [KIND_LOAN]: { to: '/loans', label: 'Manage loans' },
-  [KIND_CARD]: { to: '/loans', label: 'Manage credit cards' },
+  [KIND_CARD]: { to: '/cards', label: 'Manage credit cards' },
 }
-const CALENDAR_DAYS = 60
 
 export default function Dues() {
   const accounts = useAccounts()
@@ -41,23 +40,26 @@ export default function Dues() {
       const own = byAccount.get(a.id) || []
       return { account: a, balance: accountBalance(a, own), txns: own }
     })
-    return buildDueItems({ subscriptions, policies, loans, cards, txns }, { today })
+    // Only what is overdue or due within the next month: a due further away only makes the totals look bigger.
+    return withinHorizon(buildDueItems({ subscriptions, policies, loans, cards, txns }, { today }), today)
   }, [accounts, txns, subscriptions, policies, loans, today])
 
   if (items === null) return <Spinner />
 
   const summary = summarizeDues(items, today)
-  const groups = calendarGroups(items, { from: today, to: addDaysISO(today, CALENDAR_DAYS) })
+  const groups = calendarGroups(items, { from: today, to: dueHorizon(today) })
   const nothing = items.length === 0
+  const nextDue = nextDueByKind(items, today)
 
   // One due, as the same card Insurance uses. The pencil opens the page where that kind of due is edited.
   const dueCard = (i, { undated = false } = {}) => (
     <DueCard key={i.key} name={i.name} onEdit={() => navigate(MANAGE[i.kind].to)}
       before={<Badge>{KIND_LABEL[i.kind]}</Badge>}
-      subtitle={undated ? 'No due date yet. Add a due day to see it on the calendar.' : (i.minimumDue ? `Minimum ${formatPeso(i.minimumDue)}` : null)}
+      // The due date is always on the card, in the same place, whatever the status; a card also shows its minimum.
+      subtitle={undated ? 'No due date yet. Add a due day to see it on the calendar.' : [`Due ${formatDate(i.dueDate)}`, i.minimumDue ? `Minimum ${formatPeso(i.minimumDue)}` : null].filter(Boolean).join(' · ')}
       amount={formatPeso(i.remaining)} tone={i.status === 'overdue' ? 'danger' : undefined}
       amountNote={i.paid > 0 ? `of ${formatPeso(i.amount)} · ${formatPeso(i.paid)} paid` : 'to pay'}
-      status={undated ? null : <DueBadge item={i} />}
+      status={undated ? null : <DueBadge item={i} showDate={false} />}
       actions={<Button size="sm" variant="ghost" onClick={() => setPaying(i)}><Wallet size={14} /> Record payment</Button>}
       notes={[i.payments.length > 0 && (
         <details>
@@ -77,7 +79,7 @@ export default function Dues() {
       <div className="page-head row between wrap">
         <div>
           <h1>Financial Dues</h1>
-          <p>What you owe and when. It is not taken out of your account balances until you record a payment.</p>
+          <p>Overdue or due by {formatDate(dueHorizon(today))}. Balances change only when you pay.</p>
         </div>
       </div>
 
@@ -97,7 +99,7 @@ export default function Dues() {
       ) : (
         <Card title="Payment calendar" className="mb">
           {groups.length === 0
-            ? <p className="muted">Nothing left to pay in the next {CALENDAR_DAYS} days.</p>
+            ? <p className="muted">Nothing left to pay between now and {formatDate(dueHorizon(today))}.</p>
             // Soonest first. Each card's badge says when it is due, or since when it is overdue.
             : <div className="grid cols-2">{groups.flatMap((g) => g.items).map((i) => dueCard(i))}</div>}
           {items.some((i) => !i.dueDate && i.remaining > 0) && (
@@ -115,6 +117,7 @@ export default function Dues() {
             <DueCard key={k} name={KIND_LABEL[k]}
               amount={formatPeso(summary.byKind[k].amount)}
               amountNote={`${summary.byKind[k].count} due${summary.byKind[k].count === 1 ? '' : 's'} still to pay`}
+              detail={nextDue[k] ? `${nextDue[k].overdue ? 'Overdue since' : 'Next due'} ${formatDate(nextDue[k].date)}` : null}
               actions={<Link className="btn ghost sm" to={MANAGE[k].to}>{MANAGE[k].label}</Link>} />
           ))}
         </div>

@@ -83,7 +83,7 @@ export default function Reports() {
   const cardDebt = cardsOwing(accounts, txns)
   const owingCards = cardDebt.cards.map((c) => ({ ...c.account, owed: c.owed }))
   const debtDue = totalMonthlyDue(activeLoans) + cardDebt.total
-  const debtRemaining = activeLoans.reduce((a, l) => a + remainingAmount(l), 0) + cardDebt.total // same total as the Loans & Cards page
+  const debtRemaining = activeLoans.reduce((a, l) => a + remainingAmount(l), 0) + cardDebt.total // loans' remaining plus what the cards owe
 
   // Year-to-date
   const year = todayISO().slice(0, 4)
@@ -156,32 +156,35 @@ export default function Reports() {
         </ChartFrame>
       </Card>
 
+      {/* The long list takes the full width, in two columns; the two short lists share the row below, so no space is left over. */}
+      <Card title="Spending by category" className="mb">
+        {byCat.length === 0 ? <EmptyState title="No spending in this range" /> : (
+          <div className="cat-columns">
+            {byCat.map((c) => (
+              <div key={c.category} style={{ padding: '7px 0' }}>
+                <div className="row between small"><span className="row" style={{ gap: 8 }}><CatDot color={categoryColor(c.category)} />{c.category}</span><span className="strong">{formatPeso(c.amount)}</span></div>
+                <div className="progress" style={{ marginTop: 5 }}><span style={{ width: `${(c.amount / maxCat) * 100}%`, background: categoryHex(c.category) }} /></div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
       <div className="grid cols-2 mb">
-        <Card title="Spending by category">
-          {byCat.length === 0 ? <EmptyState title="No spending in this range" /> : byCat.map((c) => (
-            <div key={c.category} style={{ padding: '7px 0' }}>
-              <div className="row between small"><span className="row" style={{ gap: 8 }}><CatDot color={categoryColor(c.category)} />{c.category}</span><span className="strong">{formatPeso(c.amount)}</span></div>
-              <div className="progress" style={{ marginTop: 5 }}><span style={{ width: `${(c.amount / maxCat) * 100}%`, background: categoryHex(c.category) }} /></div>
+        <Card title="Spending by account">
+          {byAcct.length === 0 ? <p className="muted small">No spending in this range.</p> : byAcct.map((a) => (
+            <div key={a.accountId} className="row between" style={{ padding: '6px 0' }}>
+              <span className="small">{a.name}</span><span className="small strong">{formatPeso(a.amount)}</span>
             </div>
           ))}
         </Card>
-
-        <div className="grid" style={{ gridTemplateColumns: '1fr', gap: 16, alignContent: 'start' }}>
-          <Card title="Spending by account">
-            {byAcct.length === 0 ? <p className="muted small">No spending in this range.</p> : byAcct.map((a) => (
-              <div key={a.accountId} className="row between" style={{ padding: '6px 0' }}>
-                <span className="small">{a.name}</span><span className="small strong">{formatPeso(a.amount)}</span>
-              </div>
-            ))}
-          </Card>
-          <Card title="Income sources">
-            {byIncome.length === 0 ? <p className="muted small">No income in this range.</p> : byIncome.map((c) => (
-              <div key={c.category} className="row between" style={{ padding: '6px 0' }}>
-                <span className="small">{c.category}</span><span className="small strong" style={{ color: 'var(--good)' }}>{formatPeso(c.amount)}</span>
-              </div>
-            ))}
-          </Card>
-        </div>
+        <Card title="Income sources">
+          {byIncome.length === 0 ? <p className="muted small">No income in this range.</p> : byIncome.map((c) => (
+            <div key={c.category} className="row between" style={{ padding: '6px 0' }}>
+              <span className="small">{c.category}</span><span className="small strong" style={{ color: 'var(--good)' }}>{formatPeso(c.amount)}</span>
+            </div>
+          ))}
+        </Card>
       </div>
 
       <p className="muted small mb">Your recurring payments are shown as of today. They don't change with the dates above.</p>
@@ -222,7 +225,7 @@ export default function Reports() {
 
         <Card title="Recurring loan & card payments">
           {activeLoans.length === 0 && owingCards.length === 0 ? (
-            <p className="muted small">No loans or credit-card balances right now. Check the Loans &amp; Cards page.</p>
+            <p className="muted small">No loans or credit-card balances right now. Check the Loans and Credit Cards pages under Financial Dues.</p>
           ) : (
             <>
               <div className="row between mb"><span className="muted small">Loan payments + card balances</span><b>{formatPeso(Math.round(debtDue))}</b></div>

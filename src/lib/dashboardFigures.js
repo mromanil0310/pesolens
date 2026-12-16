@@ -10,6 +10,9 @@ import { transactionsLink } from './txnFilters.js'
 export const OTHER_CATEGORIES = 'Other categories'
 const UNCATEGORIZED = 'Uncategorized'
 
+/** How many Money Out categories the Dashboard names; everything smaller is folded into one "Other categories" row. */
+export const DASHBOARD_TOP_CATEGORIES = 5
+
 /**
  * Fold a spending-by-category list down to at most `max` rows without losing
  * any money: the smallest categories are merged into one "Other categories"
@@ -39,6 +42,25 @@ export function categoriesWithOther(rows, max = 8) {
 }
 
 /** Last calendar day of a YYYY-MM month key, as YYYY-MM-DD. */
+/**
+ * The `top` biggest spending categories, then one "Other categories" row holding the rest, so the rows still add up to
+ * Money Out. Five or fewer categories are all shown. "Uncategorized" always takes one of the `top` places when there is
+ * any, so it can always be fixed. Input is biggest-first (as `spendingByCategory` returns it).
+ */
+export function topCategories(rows, top = DASHBOARD_TOP_CATEGORIES) {
+  if (!Array.isArray(rows) || rows.length === 0) return []
+  if (rows.length <= top) return rows.slice()
+
+  const pinned = rows.find((r) => r.category === UNCATEGORIZED)
+  const rest = rows.filter((r) => r !== pinned)
+  const room = top - (pinned ? 1 : 0)
+  const shown = rest.slice(0, room)
+  const folded = rest.slice(room)
+
+  const keep = pinned ? [...shown, pinned].sort((a, b) => b.amount - a.amount) : shown
+  return [...keep, { category: OTHER_CATEGORIES, amount: folded.reduce((s, r) => s + r.amount, 0), isOther: true, count: folded.length }]
+}
+
 export function monthEndISO(key) {
   const [y, m] = key.split('-').map(Number)
   return `${key}-${String(lastDayOfMonth(y, m)).padStart(2, '0')}`

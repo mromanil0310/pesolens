@@ -308,6 +308,8 @@ table.data tr:hover td { background: var(--surface-2); }
 .badge.good { background: var(--good-bg); color: var(--good); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.transfer { background: var(--surface-2); color: var(--muted); }
+/* The import steps sit under the Receipt Inbox tabs, so they are as tall as them. */
+.step-row .badge { min-height: var(--control-h-sm); padding: 4px 12px; }
 .cat-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 
 /* ---- Progress ---- */
@@ -429,6 +431,8 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 
 /* ---- Dashboard ---- */
 .page-head p { max-width: 62ch; }
+/* An intro that should stay on one line wherever the window is wide enough for it. */
+.page-head.wide p { max-width: none; }
 .summary { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr 1fr; gap: 1px; padding: 0; overflow: hidden; background: var(--line); }
 .summary > div { background: var(--surface); padding: 20px 22px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .summary .label { font-size: var(--fs-caption); color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
@@ -445,6 +449,10 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 @media (max-width: 860px) { .summary { grid-template-columns: 1fr 1fr; } .summary .lead, .summary > div:last-child:nth-child(even) { grid-column: 1 / -1; } .summary > div { padding: 16px 18px; } .summary .lead .value { font-size: var(--fs-headline); } }
 .donut-total { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; line-height: 1.25; }
 .donut-total b { font-size: var(--fs-ui); color: var(--heading); font-variant-numeric: tabular-nums; }
+/* A long category list in two columns: read down the left, then the right. One column on a phone. */
+.cat-columns { columns: 2; column-gap: 32px; }
+.cat-columns > * { break-inside: avoid; }
+@media (max-width: 600px) { .cat-columns { columns: 1; } }
 .cat-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 6px 0; align-items: center; }
 .cat-row .share { grid-column: 1 / -1; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .cat-row .share > span { display: block; height: 100%; border-radius: 999px; }

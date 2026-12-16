@@ -20,7 +20,7 @@ import { formatDate, currentMonthKey, formatMonth, addMonths, monthPhrase, previ
 import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
 import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
 import {
-  categoriesWithOther, balanceAsOf, netPositionAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
+  topCategories, DASHBOARD_TOP_CATEGORIES, balanceAsOf, netPositionAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
   spendingTrend, trendLabel,
 } from '../lib/dashboardFigures.js'
 import { transactionsLink } from '../lib/txnFilters.js'
@@ -66,8 +66,8 @@ export default function Dashboard() {
   const position = netPositionAsOf(accounts, txns, activeMonth)
   const isCurrentMonth = activeMonth === currentMonthKey()
 
-  // Every peso of Money Out is accounted for: the smallest categories fold into one "Other" row.
-  const byCategory = categoriesWithOther(spendingByCategory(monthTx), 8)
+  // The five biggest categories, and every other peso of Money Out in one "Other" row so the list still adds up.
+  const byCategory = topCategories(spendingByCategory(monthTx), DASHBOARD_TOP_CATEGORIES)
   const uncategorized = uncategorizedSpending(monthTx)
   const trend = monthlyTrend(txns, activeMonth, 6)
   const insights = buildInsights(txns, activeMonth, prevMonth, subs || [], { policies: policies || [], loans: loans || [], accounts, txns, month: activeMonth })

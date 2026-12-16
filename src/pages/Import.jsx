@@ -161,7 +161,7 @@ export default function Import({ embedded = false }) {
         </div>
       )}
 
-      <div className="row wrap mb" style={{ gap: 6 }}>
+      <div className="row wrap mb step-row" style={{ gap: 6 }}>
         {STEPS.map(([key, label], i) => (
           <Badge key={key} tone={i === stepIndex ? 'teal' : i < stepIndex ? 'good' : ''}>
             {i < stepIndex ? <Check size={13} /> : `${i + 1}.`} {label}

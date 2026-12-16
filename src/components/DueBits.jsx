@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { CalendarClock, CheckCircle2, AlertTriangle, CircleDashed, Pencil } from 'lucide-react'
 import { recordDuePayment, DueError } from '../db/dueService.js'
+import { attentionLabel } from '../lib/dues.js'
 import { useToast } from '../state/store.jsx'
 import { isLiability } from '../lib/ledger.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
@@ -11,7 +12,21 @@ import { formatDate, todayISO } from '../lib/format.js'
 import { Button, Field, Modal, Badge, Card } from './ui.jsx'
 
 /**
- * One item on Subscriptions, Insurance or Loans & Cards, always in this order:
+ * The "Needs attention" figure at the top of Subscriptions, Insurance, Loans and Credit Cards: the same label, the same
+ * wording ("Nothing due" or "2 loans") and the same colour, so the four pages read alike. `count` is how many of the
+ * page's items need attention; `singular` and `plural` name them.
+ */
+export function NeedsAttention({ count, singular, plural }) {
+  return (
+    <div className="card stat">
+      <span className="label">Needs attention</span>
+      <span className="value" style={{ color: count > 0 ? 'var(--warn)' : 'var(--good)' }}>{attentionLabel(count, singular, plural)}</span>
+    </div>
+  )
+}
+
+/**
+ * One item on Subscriptions, Insurance, Loans or Credit Cards, always in this order:
  *   name (+ a pencil to edit it) · who or where · the amount, with a short note beside it · one line of detail ·
  *   the due badge on the left and the actions on the right · any closing notes.
  * `tone` colours the amount: 'good' (settled or fine) or 'danger' (needs attention); leave it out for no colour.
@@ -49,18 +64,18 @@ export function DueCard({ name, before, after, subtitle, amount, tone, amountNot
  * Paid / Overdue / Part paid / Due, from a due item (see src/lib/dues.js).
  * A part-paid due says how much is left, so the amount to pay is never a guess.
  */
-export function DueBadge({ item }) {
+export function DueBadge({ item, showDate = true }) {
   const left = item.remaining > 0 && item.paid > 0 ? ` · ${formatPeso(item.remaining)} left` : ''
   if (item.status === 'paid') {
     return <Badge tone="good"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Paid{item.paidOn || item.dueDate ? ` ${formatDate(item.paidOn || item.dueDate)}` : ''}</Badge>
   }
   if (item.status === 'overdue') {
-    return <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue{item.dueDate ? ` since ${formatDate(item.dueDate)}` : ''}{left}</Badge>
+    return <Badge tone="warn"><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Overdue{showDate && item.dueDate ? ` since ${formatDate(item.dueDate)}` : ''}{left}</Badge>
   }
   if (item.status === 'partial') {
     return <Badge><CircleDashed size={13} style={{ verticalAlign: -2 }} /> Part paid · {formatPeso(item.remaining)} left</Badge>
   }
-  return <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> {item.dueDate ? `Due ${formatDate(item.dueDate)}` : 'Not paid yet'}</Badge>
+  return <Badge><CalendarClock size={13} style={{ verticalAlign: -2 }} /> {item.dueDate ? (showDate ? `Due ${formatDate(item.dueDate)}` : 'Upcoming') : 'Not paid yet'}</Badge>
 }
 
 const KIND_NOUN = { subscription: 'subscription', insurance: 'premium', loan: 'installment', card: 'statement' }

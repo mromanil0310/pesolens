@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  LayoutDashboard, ReceiptText, Wallet, Target, Repeat, Shield, HandCoins, BarChart3, Settings as SettingsIcon,
+  LayoutDashboard, ReceiptText, Wallet, Target, Repeat, Shield, HandCoins, CreditCard, BarChart3, Settings as SettingsIcon,
   HandHelping as ReceivablesIcon, MoreHorizontal, PlusCircle, CalendarDays, CalendarClock, ScanText, Smartphone, Send,
 } from 'lucide-react'
 import Dashboard from './pages/Dashboard.jsx'
@@ -14,6 +14,7 @@ import Budgets from './pages/Budgets.jsx'
 import Subscriptions from './pages/Subscriptions.jsx'
 import Insurance from './pages/Insurance.jsx'
 import Loans from './pages/Loans.jsx'
+import CreditCards from './pages/CreditCards.jsx'
 import Reports from './pages/Reports.jsx'
 import SettingsPage from './pages/Settings.jsx'
 import ReceiptInbox from './pages/ReceiptInbox.jsx'
@@ -40,7 +41,8 @@ const DESKTOP_NAV = [
   { to: '/budgets', label: 'Budgets', icon: Target, element: <Budgets /> },
   { to: '/subscriptions', parent: '/dues', label: 'Subscriptions', icon: Repeat, element: <Subscriptions /> },
   { to: '/insurance', parent: '/dues', label: 'Insurance', icon: Shield, element: <Insurance /> },
-  { to: '/loans', parent: '/dues', label: 'Loans & Cards', icon: HandCoins, element: <Loans /> },
+  { to: '/loans', parent: '/dues', label: 'Loans', icon: HandCoins, element: <Loans /> },
+  { to: '/cards', parent: '/dues', label: 'Credit Cards', icon: CreditCard, element: <CreditCards /> },
   { to: '/reports', label: 'Reports', icon: BarChart3, element: <Reports /> },
   { to: '/settings', label: 'Settings', icon: SettingsIcon, element: <SettingsPage /> },
 ]

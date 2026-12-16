@@ -7,7 +7,7 @@ import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO, currentMonthKey } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
-import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
+import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
 
 const TYPE_TONE = { life: 'teal', health: 'good', car: 'navy', other: '' }
@@ -44,7 +44,7 @@ export default function Insurance() {
     <>
       <DuesTabs />
       <div className="page-head row between wrap">
-        <div><h1>Insurance</h1><p>Life, health, car and other policies — with your premiums linked to their monthly dues.</p></div>
+        <div><h1>Insurance</h1><p>Life, health, car and other policies, with premiums linked to dues.</p></div>
         <Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add policy</Button>
       </div>
 
@@ -52,7 +52,7 @@ export default function Insurance() {
         <div className="grid cols-3 mb">
           <div className="card stat"><span className="label">Due this month</span><span className="value">{formatPeso(Math.round(dueThisMonth))}</span></div>
           <div className="card stat"><span className="label">Per year</span><span className="value">{formatPeso(Math.round(annualTotal))}</span></div>
-          <div className="card stat"><span className="label">Needs attention</span><span className="value" style={{ color: dueSoonCount ? 'var(--warn)' : 'var(--good)' }}>{dueSoonCount} polic{dueSoonCount === 1 ? 'y' : 'ies'}</span></div>
+          <NeedsAttention count={dueSoonCount} singular="policy" plural="policies" />
         </div>
       )}
 

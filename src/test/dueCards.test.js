@@ -12,6 +12,7 @@ import { expect } from '../testkit/expect.js'
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 const dueBits = read('../components/DueBits.jsx')
 const loans = read('../pages/Loans.jsx')
+const cards = read('../pages/CreditCards.jsx')
 const subscriptions = read('../pages/Subscriptions.jsx')
 const insurance = read('../pages/Insurance.jsx')
 const count = (text, needle) => text.split(needle).length - 1
@@ -30,9 +31,10 @@ describe('the shared DueCard', () => {
 })
 
 describe('every page builds its items from it', () => {
-  it('Loans & Cards: loans, credit cards and debts kept as accounts all use DueCard', () => {
+  it('Loans: loans and debts kept as accounts use DueCard; Credit Cards uses it once', () => {
     expect(loans.includes('DueCard')).toBe(true)
-    expect(count(loans, '<DueCard')).toBe(3)
+    expect(count(loans, '<DueCard')).toBe(2)
+    expect(count(cards, '<DueCard')).toBe(1)
   })
 
   it('Subscriptions and Insurance use DueCard once each', () => {
@@ -42,13 +44,14 @@ describe('every page builds its items from it', () => {
 
   it('no page hand-builds an item header any more', () => {
     expect(loans.includes('className="row-title"')).toBe(false)
+    expect(cards.includes('className="row-title"')).toBe(false)
     expect(insurance.includes('className="row-title"')).toBe(false)
     // Subscriptions keeps exactly one: the name in a "possible subscription" suggestion row, which is not an item card.
     expect(count(subscriptions, 'className="row-title"')).toBe(1)
   })
 
   it('every page puts its items in the same two-column grid inside one titled card', () => {
-    for (const text of [loans, subscriptions, insurance]) expect(text.includes('<div className="grid cols-2">')).toBe(true)
+    for (const text of [loans, cards, subscriptions, insurance]) expect(text.includes('<div className="grid cols-2">')).toBe(true)
   })
 })
 
@@ -89,12 +92,13 @@ describe('what the old layouts did is not lost', () => {
     expect(insurance.includes('Matched to')).toBe(true)
   })
 
-  it('Loans keeps its paid-off badge, adjust, last payment and statement notes', () => {
-    for (const part of ['Paid off', 'Adjust', 'Last payment', 'Statement ', 'No balance owed']) expect(loans.includes(part)).toBe(true)
+  it('Loans keeps its paid-off badge, adjust and last payment; Credit Cards keeps its statement note and "no balance owed"', () => {
+    for (const part of ['Paid off', 'Adjust', 'Last payment']) expect(loans.includes(part)).toBe(true)
+    for (const part of ['Statement ', 'No balance owed']) expect(cards.includes(part)).toBe(true)
   })
 
   it('the page-level helpers stay: the summary cards, the explanatory footnote and the record-payment window', () => {
-    for (const text of [loans, subscriptions, insurance]) {
+    for (const text of [loans, cards, subscriptions, insurance]) {
       expect(text.includes('className="card stat"')).toBe(true)
       expect(text.includes('RecordDueModal')).toBe(true)
       expect(text.includes('small muted mt')).toBe(true)

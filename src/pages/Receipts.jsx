@@ -36,6 +36,7 @@ function Thumb({ blob, name }) {
 }
 
 export default function Receipts({ desktop = false, embedded = false }) {
+  const sz = desktop ? ' sm' : ''
   const receipts = useLiveQuery(() => db.receipts.orderBy('createdAt').reverse().toArray(), [], null)
   const accounts = useAccounts()
   const txns = useTransactions()
@@ -103,21 +104,22 @@ export default function Receipts({ desktop = false, embedded = false }) {
         </div>
       )}
 
+      {/* Compact on the desktop inbox, to match the Statements tab; full size on the phone, where this is the main action. */}
       <div className="row wrap mb">
         {!desktop && (
-          <label className="btn primary"><Camera size={18} /> Take photo
+          <label className={`btn primary${sz}`}><Camera size={18} /> Take photo
             <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={picker(add)} />
           </label>
         )}
-        <label className={`btn ${desktop ? 'primary' : 'ghost'}`}><Images size={18} /> Choose pictures
+        <label className={`btn ${desktop ? 'primary' : 'ghost'}${sz}`}><Images size={18} /> Choose pictures
           <input type="file" accept="image/*" multiple className="sr-only" onChange={picker(add)} />
         </label>
         {desktop && (
-          <label className="btn ghost"><FileArchive size={18} /> Import ZIP
+          <label className={`btn primary${sz}`}><FileArchive size={18} /> Import ZIP
             <input type="file" accept=".zip,application/zip" className="sr-only" onChange={picker((f) => addZip(f[0]))} />
           </label>
         )}
-        {counts.waiting > 0 && !reading && <Button onClick={read}><ScanText size={18} /> Read {counts.waiting} waiting</Button>}
+        {counts.waiting > 0 && !reading && <Button size={desktop ? 'sm' : undefined} onClick={read}><ScanText size={18} /> Read {counts.waiting} waiting</Button>}
       </div>
 
       {counts.total > 0 && (

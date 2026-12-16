@@ -12,7 +12,7 @@ import { policyDueSchedule } from './insurance.js'
 import { loanDue } from './loans.js'
 import { cardStatus, cardPaymentsSince } from './creditCards.js'
 import { dueStatus, sumPaid } from './dueStatus.js'
-import { monthKey, todayISO } from './format.js'
+import { monthKey, todayISO, addMonthsISO } from './format.js'
 
 export const KIND_SUBSCRIPTION = 'subscription'
 export const KIND_INSURANCE = 'insurance'
@@ -120,6 +120,44 @@ export function buildDueItems({ subscriptions, policies, loans, cards, txns } = 
 }
 
 const owing = (i) => i.remaining > 0
+
+/**
+ * How the "Needs attention" figure reads on every Financial Dues page: "Nothing due" when nothing does, otherwise a
+ * count of the page's own thing ("2 loans", "1 policy"). A missing or negative count is nothing.
+ */
+export function attentionLabel(n, singular, plural = `${singular}s`) {
+  return n > 0 ? `${n} ${n === 1 ? singular : plural}` : 'Nothing due'
+}
+
+/**
+ * When the next one of each kind falls: the earliest date still owed (an overdue one comes first), or null when a kind
+ * has nothing owed with a date. Paid and undated dues are left out. Returns { [kind]: { date, overdue } | null }.
+ */
+export function nextDueByKind(items, today = todayISO()) {
+  const next = Object.fromEntries(KINDS.map((k) => [k, null]))
+  for (const i of items || []) {
+    if (!owing(i) || !i.dueDate || !(i.kind in next)) continue
+    if (next[i.kind] === null || i.dueDate < next[i.kind].date) next[i.kind] = { date: i.dueDate, overdue: i.dueDate < today }
+  }
+  return next
+}
+
+/**
+ * The last day Financial Dues looks at: the same date next month (Jan 31 gives Feb 28/29). A due months away would
+ * only make "Coming up" and the calendar look bigger than what can be acted on, so it waits until it is near.
+ */
+export function dueHorizon(today = todayISO()) {
+  return addMonthsISO(today, 1)
+}
+
+/**
+ * The dues Financial Dues shows: everything overdue, everything dated up to the horizon (which takes in the whole
+ * current month), and anything with no date. Only dues further out are left off. Returns a new list.
+ */
+export function withinHorizon(items, today = todayISO()) {
+  const last = dueHorizon(today)
+  return (items || []).filter((i) => !i.dueDate || i.dueDate <= last)
+}
 
 /**
  * The totals the Financial Dues page and the Dashboard show.

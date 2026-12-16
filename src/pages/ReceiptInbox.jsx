@@ -18,7 +18,7 @@ export default function ReceiptInbox() {
 
   return (
     <>
-      <div className="page-head">
+      <div className="page-head wide">
         <h1>Receipt Inbox</h1>
         <p>Bring in statements, receipts and screenshots. Everything is read on this computer — nothing is uploaded.</p>
       </div>

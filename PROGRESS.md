@@ -343,3 +343,90 @@ Asked for because UI pass 2 removed "Net position" (assets minus debts) from Acc
 - **Layout, and a regression I caught.** Five columns clipped the figures at 1000px (₱38,597.00 cut off, cells 129px). Fixed with a middle layout: below 1360px the net result takes its own row and the four pieces share the next; the phone layout (2 columns, five cells so none is stranded) is unchanged. Only 1360px and wider show five side by side.
 - **Evidence.** `src/test/dashboardNetPosition.test.js` (11): the math (month ends, leap-safe boundaries, overpaid card, nothing owed, empty and null input, no mutation, equality with the ledger's `netWorth`) plus source guards for the Dashboard wiring and both layouts. First run failed on the missing export before any code existed. `npm run verify` (clean copy): build OK, bundle scan clean, 769 tests passed before the layout fix; the final run is reported below. Browser: the on-page figure matched independent arithmetic on raw IndexedDB (₱230,031.00 net, nothing owed). Checked at 1440, 1280, 1000 and 375px (dark), light at 1000: no clipped figure, no sideways scroll, no control under 40px, only scale font sizes.
 - **NOT RUN:** a month with money owed on a card or loan in the browser (the sample data owes nothing; unit tests cover it); a real phone.
+
+## Financial Dues looks one month ahead (done, uncommitted)
+
+Asked for because far-off dues (the sample showed February's) made "Coming up" and the calendar confusing.
+
+- **Rule.** Financial Dues keeps what is overdue, everything dated up to the same date next month (Jan 31 gives Feb 28/29), and anything with no date. Dues beyond that appear once they are within a month. `dueHorizon` and `withinHorizon` in `src/lib/dues.js`; the page filters the built list before the totals and the calendar, so "Coming up", the calendar, and "What you still owe, by type" all follow it. The old fixed 60-day calendar window is gone, and the page intro states the cut-off date.
+- **Scope, decision logged.** Only the Financial Dues page. The Subscriptions, Insurance and Loans & Cards pages still show each item's own next due, and the Loans page's "Due this month" is unchanged (it never looked past this month).
+- **Evidence.** `src/test/dueHorizon.test.js` (18, written first; failed on the missing export). `npm run verify` (clean copy): build OK, bundle scan clean, 787 / 787. Browser on the sample (today Dec 15, 2026): Coming up went from ₱6,800.00 (5 dues) to ₱1,750.00 (2 dues); the calendar shows Maxicare (Dec 20, part paid) and Sun Life (Jan 10); Jan 20 and Feb 10 are gone; Overdue, Due this month and Total outstanding are unchanged.
+- **NOT RUN:** a real phone.
+
+## Loans and Credit Cards are two pages (done, uncommitted)
+
+Asked for: "For Financial Dues page, let's separate Loans & Credit Cards."
+
+- **Interpretation, logged.** Read as two pages with two tabs, not as two sections of one page. The Financial Dues overview already shows credit cards and loans as separate by-type cards; the combined thing was the "Loans & Cards" tab and page, whose totals ("Total remaining", "Due this month", "Needs attention") mixed a loan's running-down balance with a card's moving balance and so described neither.
+- **Now.** The tab bar is Overview, Subscriptions, Insurance, Loans, Credit Cards. `/loans` is loans only (loan form, Adjust, Record payment, and "Other debts" for a debt kept as an account); the new `/cards` (`src/pages/CreditCards.jsx`) is cards only (card form, statement note, Record payment). Each page has its own three figures. Financial Dues' "Manage loans" goes to Loans and "Manage credit cards" to Credit Cards. Both stay out of the sidebar and are reached only through Financial Dues; Financial Dues stays lit on both.
+- **Behaviour that did not change.** Every calculation, the loan and card forms, and what a payment does are the same code, moved. What changed is which figures sit on which page: the old combined "Total remaining" (loans plus card debt) is no longer shown anywhere; Reports still shows the combined debt.
+- **Evidence.** `src/test/loansCardsSplit.test.js` (10) written first: 10 of 11 checks failed before the change. The existing page guards (`duesNavigation`, `dueCards`) were updated for the new routes and counts. `npm run verify` (clean copy): build OK, bundle scan clean, 798 / 798. Browser: Loans and Credit Cards show their own figures; tab bar highlights the right tab on all five pages; "Manage credit cards" links to `#/cards`; add and edit windows open for both, and Record payment opens for the loan; at 375px no sideways scroll, no control under 40px, one `<h1>`, scale font sizes only.
+- **NOT RUN:** recording a card payment through the new page (the sample card owes nothing, so no payment button shows; the code is the moved original and the due-payment tests cover it); a real phone.
+
+## "Needs attention" reads the same on every Financial Dues page (done, uncommitted)
+
+Before: Subscriptions said "0 subscriptions" and Insurance "0 policies" when nothing needed attention, while Loans and Credit Cards said "Nothing due". Each page also built the stat card and its colour by hand.
+
+- **Now.** One helper, `attentionLabel(n, singular, plural)` in `src/lib/dues.js` ("Nothing due", "1 loan", "2 credit cards", "1 policy", "3 policies"), and one component, `NeedsAttention` in `DueBits.jsx` (label, wording and colour: orange when something needs attention, green otherwise). Subscriptions, Insurance, Loans and Credit Cards each use it once and carry no wording of their own.
+- **Interpretation, logged.** The Financial Dues overview has no "Needs attention" figure (it shows Overdue, Due this month, Coming up and Total outstanding), so "the Financial Dues page" was read as the four pages under it that do. The counts are unchanged: what each page counted as needing attention before it counts now. Only the wording, label and colour are shared. The counts are not the same rule on every page (Subscriptions and Insurance count a current due not yet paid; Loans counts a loan due this month or earlier; Credit Cards counts a card due or overdue). Making them one rule is a separate decision.
+- **Evidence.** `src/test/needsAttention.test.js` (9) written first; it failed on the missing export. `npm run verify` (clean copy): build OK, bundle scan clean, 807 / 807. Browser: all four pages show one "Needs attention" card; "Nothing due" is green on Subscriptions, Loans and Credit Cards, and Insurance shows "1 policy" in orange.
+- **NOT RUN:** a phone (the card's markup is the one it had), and the plural wording in the browser (unit tests only; the sample has at most one of each).
+
+## One-line intros on the Financial Dues pages (done, uncommitted)
+
+The intro under the title of Insurance and Financial Dues wrapped onto two lines; Subscriptions, Loans and Credit Cards fit one.
+
+- **Insurance:** "Life, health, car and other policies, with premiums linked to dues." (was 87 characters).
+- **Financial Dues:** "Overdue or due by Jan 15, 2027. Balances change only when you pay." The date is still computed from the one-month horizon; the note that a due never touches a balance until a payment is recorded is kept, shorter.
+- **Evidence.** `src/test/pageIntros.test.js` (8) written first (4 failed): all five intros are 78 characters or fewer (the paragraph is capped at 62ch; Loans, at 78, is the longest that fits one line), and the two reworded ones keep their meaning. The one `dueHorizon.test.js` check that looked for the words "next month" now checks that the date comes from `dueHorizon`. `npm run verify` (clean copy): build OK, bundle scan clean, 815 / 815. Browser at 1280px: all five intros measure one line.
+- **NOT RUN:** a phone, where any intro wraps because the screen is narrow; that is unchanged.
+
+## Financial Dues shows the due date on every card (done, uncommitted)
+
+Before: an upcoming due showed its date only inside the status badge, a part-paid due ("Part paid · ₱550.00 left") showed no date at all, and the by-type cards showed none.
+
+- **Now.** Every dated card on the payment calendar has a "Due <date>" line under its name, in the same place whatever the status, for all four kinds (subscriptions, insurance, loans, credit cards); a card also keeps its "Minimum ₱X" on that line. The badge beside the actions no longer repeats the date on this page (`DueBadge` takes `showDate`, default true, so Subscriptions, Insurance, Loans and Credit Cards keep their badge with its date): "Upcoming", "Overdue", "Part paid · ₱X left", "Paid <date>". Each "What you still owe, by type" card says "Next due <date>", or "Overdue since <date>", from the new `nextDueByKind` in `src/lib/dues.js` (the earliest date still owed; paid and undated dues are ignored).
+- **Evidence.** `src/test/dueDates.test.js` (10) written first; failed on the missing export. `npm run verify` (clean copy): build OK, bundle scan clean, 825 / 825. Browser (sample, today Dec 15, 2026): Maxicare shows "Due Dec 20, 2026" with "Part paid · ₱550.00 left", Sun Life shows "Due Jan 10, 2027" with "Upcoming", and the Insurance by-type card shows "Next due Dec 20, 2026". At 375px: no sideways scroll, no control under 40px, scale font sizes only.
+- **NOT RUN in the browser:** a subscription, loan or card card on this page. With the one-month limit none of the sample's subscriptions, loans or cards falls in the window (the loan is due Mar 28, the card owes nothing), so those date lines are covered by the unit tests and by the card code being the same for every kind. A real phone.
+
+## Receipt Inbox: the Receipts tab matches the Statements tab's control size (done, uncommitted)
+
+Before: "Choose pictures" and "Import ZIP" on the Receipts & screenshots tab were full-size 40px buttons, while the Statements tab beside it is compact (32px tabs, 24px step badges at 12px).
+
+- **Now.** On the desktop Receipt Inbox, the Receipts tab's buttons ("Choose pictures", "Import ZIP", "Read N waiting") use the shared compact size (`.btn.sm`: 32px high, 14px text), the same height as the two tabs above them. One rule, `const sz = desktop ? ' sm' : ''`, drives all of them. The phone's Scan page (`desktop` false) keeps its full-size buttons, which are the main action there. `.btn.sm` already grows to 40px on a phone width, so the touch size holds.
+- **Interpretation, to confirm.** The Statements tab has no buttons on its first step; the thing on screen there is the 24px / 12px step badges. Those are labels, not controls, so I matched the buttons to the tab height (32px) instead of the badge height. Going to badge size would leave a 24px click target.
+- **Evidence.** `src/test/inboxSizes.test.js` (6) written first (4 failed). `npm run verify` (clean copy): build OK, bundle scan clean, 831 / 831. Browser at 1280px (dark): Choose pictures 32px, Import ZIP 32px, the two tabs 32px, step badges 24px. At 375px (light): both buttons 40px, no sideways scroll, no control under 40px, scale font sizes only.
+- **NOT RUN:** a real phone; the "Read N waiting" button (it only shows once pictures are added; covered by a source test, not seen).
+
+## Dashboard: top 5 Money Out categories (done, uncommitted)
+
+Before: "Where your money went" listed up to 7 categories plus an "Other categories" row (`categoriesWithOther(…, 8)`).
+
+- **Now.** It lists the 5 biggest Money Out categories, then one muted "Other categories (N more)" row for the rest, so the rows still add up to Money Out and the donut-hole total (the F1 rule). Five or fewer categories show no Other row. "Uncategorized", when there is any, always takes one of the five places so its "Categorize N" link is never hidden. New `topCategories(rows, top)` and `DASHBOARD_TOP_CATEGORIES = 5` in `src/lib/dashboardFigures.js`; the Dashboard calls them. `categoriesWithOther` is unchanged and no longer used by a page (its tests still run).
+- **Decision.** I kept the "Other" row rather than dropping the rest. Dropping it would put the list ₱9,953 short of Money Out in December and undo the F1 fix. Say if you want it gone.
+- **Evidence.** `src/test/topCategories.test.js` (11) written first; failed on the missing export. `npm run verify` (clean copy): build OK, bundle scan clean, 842 / 842. Browser (sample, 1280px dark): December, November and October each show 5 categories plus "Other categories", and the rows sum to the donut total in every month (₱58,949.00, ₱48,433.00, ₱30,433.00). At 375px: same rows, no sideways scroll, no control under 40px, scale font sizes only.
+- **NOT RUN in the browser:** a month with Uncategorized spending (my dev profile has none now); covered by unit tests. A real phone.
+
+## Reports: no empty space beside the category list (done, uncommitted)
+
+Before: "Spending by category" (11 rows in the sample) stood beside two short cards, leaving a hole under "Income sources".
+
+- **Now.** "Spending by category" takes the full width, its list in two columns that read down the left then the right (`.cat-columns`, one column at 600px and below). "Spending by account" and "Income sources" sit side by side below it at the same height. No figure, calculation or export changed.
+- **Evidence.** `src/test/reportsLayout.test.js` (5) written first; all 5 failed. `npm run verify` (clean copy): build OK, bundle scan clean, 847 / 847. Browser at 1280px (dark): category card 976px wide with 6 + 5 rows; account and income cards both 480 × 253; the four cards at the bottom already form two full rows. At 375px (light): one column of 11 rows, no sideways scroll.
+- **Left as is:** inside "Income sources" there is blank room below its three rows, because it matches the height of the account card beside it.
+- **NOT RUN:** a real phone.
+
+## Receipt Inbox intro on one line (done, uncommitted)
+
+The sentence under the "Receipt Inbox" title wrapped onto two lines because every page intro is capped at 62ch.
+
+- **Now.** The wording is unchanged, including "nothing is uploaded". This page head is marked `wide`, and `.page-head.wide p { max-width: none; }` lifts the cap for it only. It stays on one line wherever the window is wide enough and wraps on narrow screens.
+- **Evidence.** Two checks added to `src/test/pageIntros.test.js`; the layout one failed before the change. `npm run verify` (clean copy): build OK, bundle scan clean, 849 / 849. Browser at 1280px (dark): one line, no sideways scroll.
+- **NOT RUN:** a phone or a narrow window, where it wraps by design.
+
+## Receipt Inbox: step badges as tall as the tabs, teal "Import ZIP" (done, uncommitted)
+
+- **Step badges.** "1. Choose file" to "4. Done" on the Statements tab are now as tall as the two tabs (`.step-row .badge { min-height: var(--control-h-sm) }`: 32px, 40px on a phone). Text stays 12px. Other badges in the app are unchanged. This replaces the earlier note that matched the buttons to the tabs but left the badges at 24px.
+- **Import ZIP** is now a primary (teal) button, like "Choose pictures", as the owner asked. `DESIGN.md` keeps teal for one main action per screen; this is a deliberate exception on this tab.
+- **Evidence.** `src/test/inboxSizes.test.js` updated first (4 checks failed). `npm run verify` (clean copy): build OK, bundle scan clean, 853 / 853. Browser at 1280px: tabs, all four badges and both buttons measure 32px; both buttons have the same teal fill. At 375px: tabs and badges 40px, no sideways scroll.
+- **NOT RUN:** a real phone; later import steps (mapping, review, done) were not reached in the browser, though they use the same row.

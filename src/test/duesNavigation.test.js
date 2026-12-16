@@ -18,13 +18,13 @@ const dues = read('../pages/Dues.jsx')
 const accounts = read('../pages/Accounts.jsx')
 const receivables = read('../pages/Receivables.jsx')
 const dueBits = read('../components/DueBits.jsx')
-const pages = { subscriptions: read('../pages/Subscriptions.jsx'), insurance: read('../pages/Insurance.jsx'), loans: read('../pages/Loans.jsx') }
+const pages = { subscriptions: read('../pages/Subscriptions.jsx'), insurance: read('../pages/Insurance.jsx'), loans: read('../pages/Loans.jsx'), cards: read('../pages/CreditCards.jsx') }
 const count = (text, needle) => text.split(needle).length - 1
 const routesIn = (text) => [...text.matchAll(/(?:to=|to:\s*)['"{`]+(\/[a-z-]*)/g)].map((m) => m[1])
 
 describe('the sidebar', () => {
   it('lists Subscriptions, Insurance and Loans & Cards under Financial Dues, not as top-level entries', () => {
-    for (const route of ['/subscriptions', '/insurance', '/loans']) {
+    for (const route of ['/subscriptions', '/insurance', '/loans', '/cards']) {
       const line = app.split('\n').find((l) => l.includes(`to: '${route}'`))
       expect(line).toBeDefined()
       expect(line.includes("parent: '/dues'")).toBe(true)
@@ -33,7 +33,7 @@ describe('the sidebar', () => {
   })
 
   it('still routes to all three, so every link and bookmark keeps working', () => {
-    for (const route of ['/subscriptions', '/insurance', '/loans']) expect(app.includes(`to: '${route}'`)).toBe(true)
+    for (const route of ['/subscriptions', '/insurance', '/loans', '/cards']) expect(app.includes(`to: '${route}'`)).toBe(true)
   })
 
   it('keeps Financial Dues lit while you are on one of its pages', () => {
@@ -42,21 +42,21 @@ describe('the sidebar', () => {
 })
 
 describe('the Financial Dues tab bar', () => {
-  it('exists, and links to Financial Dues and exactly Subscriptions, Insurance, Loans & Cards', () => {
+  it('exists, and links to Financial Dues and exactly Subscriptions, Insurance, Loans and Credit Cards', () => {
     expect(tabs.length).toBeGreaterThan(0)
-    expect(routesIn(tabs).sort()).toEqual(['/dues', '/insurance', '/loans', '/subscriptions'])
+    expect(routesIn(tabs).sort()).toEqual(['/cards', '/dues', '/insurance', '/loans', '/subscriptions'])
   })
 
-  it('is shown on Financial Dues and on each of the three pages', () => {
+  it('is shown on Financial Dues and on each of its four pages', () => {
     expect(dues.includes('<DuesTabs')).toBe(true)
     for (const text of Object.values(pages)) expect(text.includes('<DuesTabs')).toBe(true)
   })
 })
 
 describe('Financial Dues links only to those three', () => {
-  it('every link on the page goes to Subscriptions, Insurance or Loans & Cards', () => {
+  it('every link on the page goes to Subscriptions, Insurance, Loans or Credit Cards', () => {
     const found = [...new Set(routesIn(dues))]
-    for (const to of found) expect(['/subscriptions', '/insurance', '/loans'].includes(to)).toBe(true)
+    for (const to of found) expect(['/subscriptions', '/insurance', '/loans', '/cards'].includes(to)).toBe(true)
     expect(found.length).toBeGreaterThan(0)
   })
 
@@ -84,7 +84,7 @@ describe('Accounts holds only cash, wallets and savings', () => {
     expect(modal.includes("group === 'asset'")).toBe(true)
   })
 
-  it('a loan kept as an account is still reachable, on Loans & Cards', () => {
+  it('a loan kept as an account is still reachable, on Loans', () => {
     expect(pages.loans.includes('AccountModal')).toBe(true)
   })
 })

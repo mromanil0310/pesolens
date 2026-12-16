@@ -1,13 +1,14 @@
-// DuesTabs.jsx — the way around Financial Dues. Subscriptions, Insurance and Loans & Cards are not in the
-// sidebar: they are the three places a due comes from, so they are reached from here, and this bar is shown on
-// Financial Dues and on each of them. It links to exactly those four screens and nothing else.
+// DuesTabs.jsx — the way around Financial Dues. Subscriptions, Insurance, Loans and Credit Cards are not in the
+// sidebar: they are the four places a due comes from, so they are reached from here, and this bar is shown on
+// Financial Dues and on each of them. It links to exactly those five screens and nothing else.
 import { NavLink } from 'react-router-dom'
 
 const TABS = [
   { to: '/dues', label: 'Overview', end: true },
   { to: '/subscriptions', label: 'Subscriptions' },
   { to: '/insurance', label: 'Insurance' },
-  { to: '/loans', label: 'Loans & Cards' },
+  { to: '/loans', label: 'Loans' },
+  { to: '/cards', label: 'Credit Cards' },
 ]
 
 export default function DuesTabs() {
