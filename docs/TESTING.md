@@ -25,6 +25,12 @@ Vitest-style `expect` shim lives in `src/testkit/expect.js`. The financial logic
 | `migration-v3.test.js` | the Dexie v2→v3 schema upgrade (adds `uid` to every account/transaction) against a frozen "as historically shipped" v1+v2 fixture — row counts, transfer-pair linkage, distinct `uid`s, unchanged balances, and that new post-migration inserts also get a `uid` |
 | `transferFormat.test.js` | the `.peso` file format: round-trip, distinct salt/iv/ciphertext per package, wrong password, a flipped ciphertext byte or a modified header both failing authentication (the AAD proof), malformed/truncated input, missing password, unsupported format version |
 | `transfer.test.js` | export/import against the real `db` singleton: incremental export excludes sample/foreign-sourced rows and advances the watermark, a full export→wipe→import round trip, account-`uid` matching avoids duplicating an account, and atomic rollback — a forced mid-batch failure leaves zero partial rows |
+| `quickAdd.test.js` | quick entries, signs, the daily total, remembered choices, today's summary excluding transfers |
+| `deviceMode.test.js` | mode suggestion from device signals; existing records favour Desktop |
+| `migration-v5.test.js` | the additive v5 upgrade leaves existing rows alone |
+| `receipts.test.js` | review drafts and flags, queue/retry, save once, attach, picture retention, ZIP reading and its limits (the OCR engine is replaced by a stand-in) |
+| `transferPackage.test.js` | choosing records, splitting, pictures, account matching, possible duplicates, wrong password |
+| `recurring.test.js` | recorded payments stay linked to their due, adjusted installments, loan months taken back on delete |
 | `ocrParser.test.js` | OCR receipt-text extraction (amount/date/merchant/reference/subtotal/VAT/cash/change) against synthetic GCash/Maya/retail-POS/bank-e-receipt fixtures — no engine or image involved |
 
 **Privacy, enforced, not just tested.** `index.html` carries a `Content-Security-Policy` meta tag

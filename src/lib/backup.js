@@ -12,16 +12,25 @@
 
 import { db } from '../db/db.js'
 import { encrypt, decrypt, checksum } from './crypto.js'
+import { freezeMissingPaidBeforeTracking } from '../db/loanFreeze.js'
 
 export { encrypt, decrypt, checksum }
 
 const MAGIC = 'PESOLENS-BACKUP'
 const FORMAT_VERSION = 1
-const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta', 'insurancePolicies', 'loans']
+const TABLES = ['accounts', 'transactions', 'categories', 'rules', 'budgets', 'subscriptions', 'importBatches', 'meta', 'insurancePolicies', 'loans', 'receivables']
 // Tables added after FORMAT_VERSION 1 shipped. A backup written before they
 // were included won't have them. It stays restorable (QA-DEF-0005 principle),
 // and restoring it leaves those tables as they are on this device.
-const OPTIONAL_TABLES = new Set(['insurancePolicies', 'loans'])
+const OPTIONAL_TABLES = new Set(['insurancePolicies', 'loans', 'receivables'])
+// Unlike the tables above, a backup WITHOUT one of these means "there were none": restoring it empties the table.
+// Receivables are derived from the transactions linked to them, so leaving today's receivables beside
+// older transactions would make loans read as if nothing had ever been collected.
+const ABSENT_MEANS_EMPTY = new Set(['receivables'])
+/** Deliberately not backed up: photos would make the file too large to open. */
+export const EXCLUDED_TABLES = ['receipts']
+/** `meta` keys that describe THIS device, so a restore never overwrites them. */
+const DEVICE_LOCAL_META = ['deviceMode', 'deviceId', 'keepReceiptImages', 'backupNudgeSnoozedUntil']
 
 /** Read every table into a plain object. */
 export async function dumpDatabase() {
@@ -44,20 +53,33 @@ export async function dumpDatabase() {
 /** Create a backup Blob. If `password` is given, the payload is encrypted. */
 export async function createBackup(password) {
   const payload = await dumpDatabase()
+  let result
   if (!password) {
-    return {
+    result = {
       blob: new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
       encrypted: false,
       ext: 'json',
     }
+  } else {
+    const enc = await encrypt(JSON.stringify(payload), password)
+    const wrapper = { magic: MAGIC, encrypted: true, app: 'PesoLens', formatVersion: FORMAT_VERSION, ...enc }
+    result = {
+      blob: new Blob([JSON.stringify(wrapper)], { type: 'application/octet-stream' }),
+      encrypted: true,
+      ext: 'pesobak',
+    }
   }
-  const enc = await encrypt(JSON.stringify(payload), password)
-  const wrapper = { magic: MAGIC, encrypted: true, app: 'PesoLens', formatVersion: FORMAT_VERSION, ...enc }
-  return {
-    blob: new Blob([JSON.stringify(wrapper)], { type: 'application/octet-stream' }),
-    encrypted: true,
-    ext: 'pesobak',
-  }
+  await markBackedUp()
+  return result
+}
+
+/**
+ * Note that the data is now in a backup file: when, and how many real records
+ * it held. The backup reminder reads these two values (lib/backupNudge.js).
+ */
+export async function markBackedUp() {
+  const count = await db.transactions.filter((t) => !t.isSample).count()
+  await db.meta.bulkPut([{ key: 'lastBackupAt', value: Date.now() }, { key: 'lastBackupTxnCount', value: count }])
 }
 
 /** Read and validate a backup file's text. Returns the inner payload. */
@@ -123,12 +145,22 @@ export async function readBackup(text, password) {
  */
 export async function restoreBackup(payload) {
   await db.transaction('rw', TABLES.map((t) => db[t]), async () => {
+    const mine = await db.meta.bulkGet(DEVICE_LOCAL_META)
     for (const t of TABLES) {
       const rows = payload.data[t]
-      if (rows === undefined) continue
+      if (rows === undefined && !ABSENT_MEANS_EMPTY.has(t)) continue
       await db[t].clear()
+      if (rows === undefined) continue
       if (rows.length) await db[t].bulkAdd(rows)
     }
+    // A backup written before installments were derived brings loan rows back without their frozen number; freeze
+    // it now so no loan loses the installments it showed (see src/lib/loans.js).
+    if (payload.data.loans !== undefined) await freezeMissingPaidBeforeTracking(db.loans, db.transactions)
+    for (const [i, key] of DEVICE_LOCAL_META.entries()) {
+      if (mine[i]) await db.meta.put(mine[i])
+      else await db.meta.delete(key)
+    }
   })
+  await markBackedUp() // what is on the device now is exactly what the backup held
   return payload.counts
 }

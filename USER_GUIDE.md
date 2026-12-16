@@ -38,10 +38,13 @@ history"**. Choose **CSV** or **Excel** if the app offers it — these work best
 also works.
 
 ### Import into PesoLens
-1. Go to **Import Statements**.
-2. Choose the institution (e.g. GCash) and which PesoLens account it goes into.
+1. Go to **Receipt Inbox** and open the **Statements** tab.
+2. Choose the institution (e.g. GCash) and which PesoLens account it goes into. Next time,
+   PesoLens remembers your last choice, so you can go straight to the file.
 3. Pick your file.
-4. PesoLens shows a **preview**. If any columns look wrong, fix them in the **Map columns** step.
+4. If PesoLens recognises the columns, it goes straight to **Review**. If it isn't sure, it shows
+   the **Map columns** step first. Either way you can tap **Adjust columns** on the review screen
+   to fix a column that looks wrong.
 5. **Review** the transactions. Duplicates you already have are unticked automatically.
 6. Tap **Import**. Done!
 
@@ -58,6 +61,11 @@ Open **Transactions** to see everything together. You can:
 
 When you fix a category, tick **"Remember…"** and PesoLens will categorize that merchant the same
 way next time — all on your device.
+
+**Lots to categorize at once?** Tap **Needs a category** to see only those, tick the rows (or the
+box at the top of the list), choose a category and tap **Apply**. Leave **"Remember for similar
+descriptions"** ticked and PesoLens will use it for the same merchants next time. Transfers are
+never changed this way.
 
 ## 6. Reconcile transfers
 
@@ -89,6 +97,9 @@ Your records live in this browser. If you clear your browsing data or lose your 
 gone — so **back up regularly**:
 
 - **Settings → Download backup.** Set a **password** to encrypt the backup (recommended).
+- PesoLens shows a gentle **reminder** on the Dashboard (and on the phone's **Today** page) when
+  you have records that aren't in a backup yet. Tap **Remind me tomorrow** to hide it for a day.
+  The reminder is worked out on your device; nothing is sent anywhere.
 - **Settings → Choose backup file** to restore. PesoLens verifies the file first and asks before
   replacing your data.
 
@@ -98,3 +109,37 @@ want a clean slate.
 ---
 
 That's it. The goal is simple: *"I finally understand where my money goes."*
+
+## 11. Phone and computer
+
+When you first open PesoLens, choose how this device is used:
+
+- **Mobile** — for recording: **Add**, **Scan**, **Today**, **Send**.
+- **Desktop** — your main records: statements, accounts, budgets, reports and more.
+
+You can change this later in **Settings**.
+
+**Light or dark.** Go to **Settings → Appearance** and pick **Match my device**, **Light** or **Dark**.
+The choice is remembered on this device only.
+
+**On the phone.** In **Add**, type the amount, tap a category and **Save**. Type where you spent
+it (for example *Jollibee*) and PesoLens picks the category for you; tap another one to change it.
+Amounts you often spend on a category (say your usual fare) appear as buttons — they come only from
+your own entries. PesoLens also remembers, for each category, whether you like to **add to that
+day's total**. **Today** shows what you recorded on this phone only. In **Scan**, take a photo of a receipt or choose screenshots, then tap
+**Check** and correct anything wrong before saving. Reading a batch of pictures carries on if you
+switch to another page, as long as PesoLens stays open.
+
+**Moving it to your computer.**
+
+1. On the phone, open **Send**, set a password and tap **Make the file**.
+2. **Share** or **Save** it, and move it to your computer (AirDrop, cable or USB drive).
+3. On the computer, open **From phone**, choose the file and enter the password.
+4. Match the account names, untick anything you already have, and tap **Add to this computer**.
+
+Adding the same file twice never creates duplicates. If you forget the password, make a new file
+with "Include records already sent" ticked.
+
+**Receipts on the computer.** **Receipt Inbox** takes many pictures or a ZIP of them. If a receipt
+matches something you already recorded, tap **Attach** instead of saving it again.
+

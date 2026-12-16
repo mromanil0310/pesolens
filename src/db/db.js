@@ -1,5 +1,11 @@
 import Dexie from 'dexie'
 import { generateUid } from '../lib/identity.js'
+import { isLiability, accountBalance } from '../lib/ledger.js'
+import { runV6Gate, runV7Gate } from './migrationGate.js'
+
+// Balance logic lives in lib/ledger.js — the one place balances and totals are computed. Re-exported here so
+// existing `import { accountBalance } from '../db/db.js'` call sites and tests keep working.
+export { isLiability, accountBalance }
 
 // PesoLens local database. Everything lives in the browser's IndexedDB on the
 // user's own device. No data ever leaves the device unless the user explicitly
@@ -17,7 +23,7 @@ import { generateUid } from '../lib/identity.js'
  * — against its own isolated, disposable database name instead of duplicating
  * the schema and risking it drifting from what ships.
  */
-export function applySchema(instance) {
+export function applySchema(instance, options = {}) {
   instance.version(1).stores({
     // ++id = auto-increment primary key.
     accounts: '++id, name, institution, type, isSample, archived',
@@ -66,10 +72,35 @@ export function applySchema(instance) {
     loans: '++id, isSample',
   })
 
+  // v5 adds receipt and screenshot images waiting to be read or kept as proof —
+  // see src/db/receipts.js. Additive only. `txnUid` points at the transaction a
+  // photo belongs to; the image itself is stored as a Blob, never base64.
+  instance.version(5).stores({
+    receipts: '++id, &uid, status, txnUid, imageHash, createdAt',
+  })
+
+  // v6 adds receivables — money the user EXPECTS (loans lent out, expected bonuses) — see src/lib/receivables.js.
+  // Additive only: one new table and one new index (`receivableId`, linking a transaction to the receivable it
+  // belongs to). No existing row is rewritten, and runV6Gate (src/db/migrationGate.js) proves it: it snapshots
+  // every balance before and after, and aborts the whole upgrade if anything differs.
+  instance.version(6).stores({
+    receivables: '++id, &uid, kind, expectedDate, isSample',
+    transactions:
+      '++id, accountId, date, type, category, importBatchId, reviewed, isSample, transferGroupId, dedupeHash, &uid, sourceDeviceId, exportBatchId, receivableId',
+  }).upgrade((trans) => runV6Gate(trans, options.onV6Upgrade))
+
+  // v7 changes no table or index. A loan's installments paid stops being a stored counter that three places bumped
+  // and becomes the payments recorded against it plus ONE frozen number, `paidBeforeTracking`. The upgrade writes
+  // that number onto every loan and runV7Gate proves every loan figure (remaining, next due date, installment,
+  // months left, paid-off, status) is exactly what it was — or cancels the upgrade. The old counter stays on the
+  // row, untouched and unread, so nothing is lost and the safety copy is not the only way back.
+  instance.version(7).stores({}).upgrade((trans) => runV7Gate(trans, options.onV7Upgrade))
+
   // Every NEW account/transaction gets a uid automatically, from any insertion
   // path (add, bulkAdd, inside a db.transaction(...) block) — so individual
   // call sites (import commit, manual entry, transfer legs, sample-data seed)
   // never have to remember to set one themselves.
+  instance.receivables.hook('creating', (_primKey, obj) => { if (!obj.uid) obj.uid = generateUid() })
   instance.accounts.hook('creating', (_primKey, obj) => { if (!obj.uid) obj.uid = generateUid() })
   instance.transactions.hook('creating', (_primKey, obj) => { if (!obj.uid) obj.uid = generateUid() })
 
@@ -104,10 +135,6 @@ export const ACCOUNT_TYPES = [
   { value: 'other', label: 'Other', group: 'asset' },
 ]
 
-export function isLiability(type) {
-  return type === 'credit' || type === 'loan'
-}
-
 export async function createAccount(data) {
   return db.accounts.add({
     name: data.name,
@@ -121,22 +148,6 @@ export async function createAccount(data) {
     archived: 0,
     createdAt: Date.now(),
   })
-}
-
-/**
- * Compute an account's current balance from its opening balance plus the net
- * of all its transactions. For asset accounts, money-in increases the balance.
- * For liability accounts (credit cards / loans), a positive stored balance
- * represents the amount OWED: money-out (a purchase, negative amount) increases
- * what you owe, and money-in (a payment, positive amount) reduces it.
- */
-export function accountBalance(account, txns) {
-  const net = txns.reduce((acc, t) => acc + (t.amount || 0), 0)
-  if (isLiability(account.type)) {
-    // opening = amount currently owed. Purchases add to debt, payments reduce.
-    return (account.openingBalance || 0) - net
-  }
-  return (account.openingBalance || 0) + net
 }
 
 // ---- Meta (settings) key/value store --------------------------------------
@@ -179,8 +190,9 @@ export function dedupeHash({ accountId, date, amount, description }) {
 
 /** Remove only sample/demo data, leaving the user's real records intact. */
 export async function clearSampleData() {
-  await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, db.loans, async () => {
+  await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, db.loans, db.receivables, async () => {
     await db.transactions.where('isSample').equals(1).delete()
+    await db.receivables.where('isSample').equals(1).delete()
     await db.subscriptions.where('isSample').equals(1).delete()
     await db.insurancePolicies.where('isSample').equals(1).delete()
     await db.loans.where('isSample').equals(1).delete()
@@ -193,7 +205,7 @@ export async function clearSampleData() {
 export async function deleteAllData() {
   await db.transaction(
     'rw',
-    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.loans, db.importBatches, db.meta],
+    [db.accounts, db.transactions, db.categories, db.rules, db.budgets, db.subscriptions, db.insurancePolicies, db.loans, db.importBatches, db.meta, db.receipts, db.receivables],
     async () => {
       await Promise.all([
         db.accounts.clear(),
@@ -206,6 +218,8 @@ export async function deleteAllData() {
         db.loans.clear(),
         db.importBatches.clear(),
         db.meta.clear(),
+        db.receipts.clear(),
+        db.receivables.clear(),
       ])
     }
   )

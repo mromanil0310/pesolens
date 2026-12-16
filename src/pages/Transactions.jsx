@@ -1,4 +1,7 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams, useNavigate } from 'react-router-dom'
+import { isReceivableRow, movementLabel } from '../lib/receivables.js'
+import { parseTransactionFilters } from '../lib/txnFilters.js'
 import { Plus, Search, ReceiptText, Pencil, Trash2, Check, Filter, X, ArrowLeftRight, Copy } from 'lucide-react'
 import TransferReconcile from '../components/TransferReconcile.jsx'
 import { findTransferCandidates } from '../lib/transfers.js'
@@ -10,6 +13,8 @@ import { useAccounts, useTransactions, useCategories, useRules, useToast, useMet
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { deriveType } from '../lib/categorize.js'
+import { ruleKeyFor, planBulkCategory } from '../lib/bulkCategory.js'
+import { applyBulkCategory } from '../db/bulkCategory.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, CatDot } from '../components/ui.jsx'
 
 const PAGE = 40
@@ -19,18 +24,50 @@ export default function Transactions() {
   const txns = useTransactions()
   const categories = useCategories()
   const toast = useToast()
+  const navigate = useNavigate()
+
+  // Lent / collected / expected-income rows are managed on the Receivables page: editing one here would
+  // quietly change what a borrower owes. Everything else opens the editor as before.
+  function openEditor(t) {
+    if (isReceivableRow(t)) {
+      toast.push('This belongs to a receivable. Manage it on the Receivables page.')
+      navigate('/receivables')
+      return
+    }
+    setEditing(t)
+  }
+
+  // Another page can open this one already filtered (e.g. Dashboard → "Categorize 3").
+  const [params] = useSearchParams()
+  const urlFilters = useMemo(() => parseTransactionFilters(params.toString()), [params])
+  const hasUrlFilters = Object.keys(urlFilters).length > 0
 
   const [q, setQ] = useState('')
   const [account, setAccount] = useState('all')
-  const [category, setCategory] = useState('all')
-  const [type, setType] = useState('all')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [category, setCategory] = useState(urlFilters.category || 'all')
+  const [type, setType] = useState(urlFilters.type || 'all')
+  const [from, setFrom] = useState(urlFilters.from || '')
+  const [to, setTo] = useState(urlFilters.to || '')
   const [limit, setLimit] = useState(PAGE)
   const [editing, setEditing] = useState(null)
-  const [showFilters, setShowFilters] = useState(false)
+  const [showFilters, setShowFilters] = useState(hasUrlFilters)
   const [reconciling, setReconciling] = useState(false)
   const [reviewingDuplicates, setReviewingDuplicates] = useState(false)
+  const [needsOnly, setNeedsOnly] = useState(false)
+  const [selected, setSelected] = useState(() => new Set())
+  const [bulkCategory, setBulkCategory] = useState('')
+  const [bulkRemember, setBulkRemember] = useState(true)
+
+  // Arriving via a link while this page is already open: apply the new filters too.
+  useEffect(() => {
+    if (!hasUrlFilters) return
+    setCategory(urlFilters.category || 'all')
+    setType(urlFilters.type || 'all')
+    setFrom(urlFilters.from || '')
+    setTo(urlFilters.to || '')
+    setShowFilters(true)
+    setLimit(PAGE)
+  }, [urlFilters, hasUrlFilters])
 
   const accountName = useMemo(() => new Map((accounts || []).map((a) => [a.id, a.name])), [accounts])
   const transferCount = useMemo(() => findTransferCandidates(txns || [], { dayTolerance: 2 }).length, [txns])
@@ -45,8 +82,9 @@ export default function Transactions() {
     const needle = q.trim().toLowerCase()
     return txns.filter((t) => {
       if (account !== 'all' && t.accountId !== Number(account)) return false
-      if (category !== 'all' && t.category !== category) return false
+      if (category !== 'all' && (t.category || 'Uncategorized') !== category) return false
       if (type !== 'all' && t.type !== type) return false
+      if (needsOnly && !(!t.reviewed && t.category === 'Uncategorized')) return false
       if (from && t.date < from) return false
       if (to && t.date > to) return false
       if (needle) {
@@ -55,7 +93,8 @@ export default function Transactions() {
       }
       return true
     })
-  }, [txns, q, account, category, type, from, to])
+  }, [txns, q, account, category, type, from, to, needsOnly])
+  const needsReviewCount = useMemo(() => (txns || []).filter((t) => !t.reviewed && t.category === 'Uncategorized').length, [txns])
 
   if (accounts === null || txns === null) return <Spinner />
 
@@ -64,7 +103,19 @@ export default function Transactions() {
   const activeFilters = [account !== 'all', category !== 'all', type !== 'all', from, to].filter(Boolean).length
   const visible = filtered.slice(0, limit)
 
-  function clearFilters() { setAccount('all'); setCategory('all'); setType('all'); setFrom(''); setTo('') }
+  function clearFilters() { setAccount('all'); setCategory('all'); setType('all'); setFrom(''); setTo(''); setNeedsOnly(false) }
+
+  // Bulk edit: only rows that are both ticked and still shown count.
+  const selectedRows = filtered.filter((t) => selected.has(t.id))
+  const allVisibleTicked = visible.length > 0 && visible.every((t) => selected.has(t.id))
+  function toggleRow(id) { setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n }) }
+  function toggleVisible() { setSelected((s) => { const n = new Set(s); visible.forEach((t) => (allVisibleTicked ? n.delete(t.id) : n.add(t.id))); return n }) }
+  async function applyBulk() {
+    const plan = planBulkCategory(selectedRows, bulkCategory, { remember: bulkRemember })
+    await applyBulkCategory(plan)
+    setSelected(new Set()); setBulkCategory('')
+    toast.push(`Set ${plan.updates.length} transaction${plan.updates.length === 1 ? '' : 's'} to ${bulkCategory}.${plan.skippedTransfers ? ` ${plan.skippedTransfers} transfer${plan.skippedTransfers === 1 ? ' was' : 's were'} left alone.` : ''}${plan.rules.length && bulkRemember ? ' Remembered for next time.' : ''}`, 'good')
+  }
 
   return (
     <>
@@ -96,8 +147,13 @@ export default function Transactions() {
             <div className="row wrap" style={{ gap: 10 }}>
               <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
                 <Search size={16} style={{ position: 'absolute', left: 11, top: 12, color: 'var(--muted)' }} />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description, category, notes…" style={{ paddingLeft: 34 }} />
+                <input aria-label="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description, category, notes…" style={{ paddingLeft: 34 }} />
               </div>
+              {needsReviewCount > 0 && (
+                <button type="button" className={`chip ${needsOnly ? 'active' : ''}`} onClick={() => { setNeedsOnly((v) => !v); setLimit(PAGE) }}>
+                  Needs a category ({needsReviewCount})
+                </button>
+              )}
               <Button variant={showFilters || activeFilters ? 'navy' : 'ghost'} onClick={() => setShowFilters((s) => !s)}>
                 <Filter size={16} /> Filters{activeFilters ? ` (${activeFilters})` : ''}
               </Button>
@@ -137,29 +193,63 @@ export default function Transactions() {
             <span>Money In <b style={{ color: 'var(--good)' }}>{formatPeso(totalIn)}</b> · Money Out <b>{formatPeso(totalOut)}</b></span>
           </div>
 
+          {selectedRows.length > 0 && (
+            <div className="card bulkbar mb" role="region" aria-label="Edit selected transactions">
+              <b>{selectedRows.length} selected</b>
+              {filtered.length > selectedRows.length && (
+                <button type="button" className="link-btn small" onClick={() => setSelected(new Set(filtered.map((t) => t.id)))}>Select all {filtered.length}</button>
+              )}
+              <select value={bulkCategory} onChange={(e) => setBulkCategory(e.target.value)} aria-label="Category for selected" style={{ width: 'auto', minWidth: 190 }}>
+                <option value="">Set category…</option>
+                {(categories || []).filter((c) => c.kind !== 'transfer').map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+              </select>
+              <label className="check-row small" style={{ alignItems: 'center' }}>
+                <input type="checkbox" className="sel-box" checked={bulkRemember} onChange={(e) => setBulkRemember(e.target.checked)} aria-label="Remember for similar descriptions" />
+                Remember for similar descriptions
+              </label>
+              <span className="spacer" />
+              <Button variant="primary" size="sm" onClick={applyBulk} disabled={!bulkCategory}>Apply</Button>
+              <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
+            </div>
+          )}
+
           <Card style={{ padding: 0 }}>
             {filtered.length === 0 ? (
               <EmptyState icon={<Search size={24} />} title="No matching transactions">Try clearing your search or filters.</EmptyState>
             ) : (
-              <div className="table-wrap">
+              <>
+              <div className="narrow-only">
+                <label className="item-selectall">
+                  <input type="checkbox" className="sel-box" checked={allVisibleTicked} onChange={toggleVisible} />
+                  Select all shown
+                </label>
+                <ul className="item-list">
+                  {visible.map((t) => (
+                    <TxnItem key={t.id} t={t} selected={selected.has(t.id)} onToggle={() => toggleRow(t.id)}
+                      onEdit={() => openEditor(t)} accountLabel={accountName.get(t.accountId) || '—'} />
+                  ))}
+                </ul>
+              </div>
+              <div className="table-wrap wide-only">
                 <table className="data">
                   <thead>
                     <tr>
-                      <th>Date</th><th>Description</th><th>Category</th><th>Account</th><th style={{ textAlign: 'right' }}>Amount</th><th></th>
+                      <th style={{ width: 34 }}><input type="checkbox" className="sel-box" checked={allVisibleTicked} onChange={toggleVisible} aria-label="Select all shown" /></th><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th style={{ textAlign: 'right' }}>Amount</th><th></th>
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map((t) => (
-                      <tr key={t.id}>
+                      <tr key={t.id} className={selected.has(t.id) ? 'selected' : ''}>
+                        <td><input type="checkbox" className="sel-box" checked={selected.has(t.id)} onChange={() => toggleRow(t.id)} aria-label={`Select ${t.description}`} /></td>
                         <td className="nowrap muted small">{formatDate(t.date)}</td>
                         <td>
-                          <div style={{ fontWeight: 550 }}>{t.description}</div>
+                          <div className="row-title">{t.description}</div>
                           {t.notes && <div className="small muted">{t.notes}</div>}
                           {!t.reviewed && t.category === 'Uncategorized' && <Badge tone="warn">Needs review</Badge>}
                         </td>
                         <td>
                           {t.type === 'transfer'
-                            ? <Badge tone="transfer">Transfer</Badge>
+                            ? <Badge tone="transfer">{movementLabel(t) || 'Transfer'}</Badge>
                             : <span className="row" style={{ gap: 7 }}><CatDot color={categoryColor(t.category)} /><span className="small">{t.category}</span></span>}
                         </td>
                         <td className="small muted nowrap">{accountName.get(t.accountId) || '—'}</td>
@@ -167,13 +257,14 @@ export default function Transactions() {
                           <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>
                         </td>
                         <td className="nowrap" style={{ textAlign: 'right' }}>
-                          <button className="icon-btn" onClick={() => setEditing(t)} aria-label="Edit"><Pencil size={16} /></button>
+                          <button className="icon-btn" onClick={() => openEditor(t)} aria-label="Edit"><Pencil size={16} /></button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </Card>
           {limit < filtered.length && (
@@ -195,6 +286,35 @@ export default function Transactions() {
         />
       )}
     </>
+  )
+}
+
+/**
+ * One transaction as a compact row for narrow screens (replaces the wide
+ * table there). The same data and actions as the table row: tick to select,
+ * tap the row to edit. The tick has its own 44px tap area.
+ */
+function TxnItem({ t, selected, onToggle, onEdit, accountLabel }) {
+  return (
+    <li className={`item ${selected ? 'selected' : ''}`}>
+      <label className="item-pick">
+        <input type="checkbox" className="sel-box" checked={selected} onChange={onToggle} aria-label={`Select ${t.description}`} />
+      </label>
+      <button type="button" className="item-main" onClick={onEdit} aria-label={`Edit ${t.description}`}>
+        <span className="item-top">
+          <span className="item-title">{t.description}</span>
+          <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>
+        </span>
+        <span className="item-meta">{formatDate(t.date)} · {accountLabel}</span>
+        <span className="item-tags">
+          {t.type === 'transfer'
+            ? <Badge tone="transfer">{movementLabel(t) || 'Transfer'}</Badge>
+            : <span className="row" style={{ gap: 7 }}><CatDot color={categoryColor(t.category)} /><span className="small">{t.category}</span></span>}
+          {!t.reviewed && t.category === 'Uncategorized' && <Badge tone="warn">Needs review</Badge>}
+        </span>
+        {t.notes && <span className="item-meta">{t.notes}</span>}
+      </button>
+    </li>
   )
 }
 
@@ -303,8 +423,8 @@ function TxnModal({ txn, accounts, categories, txns, onClose, onSaved }) {
     }
     // Optionally remember a rule for this merchant → category.
     if (makeRule && desc.trim()) {
-      const key = desc.trim().toLowerCase().split(/\s{2,}|-/)[0].trim().slice(0, 30)
-      if (key.length >= 3) {
+      const key = ruleKeyFor(desc)
+      if (key) {
         const existing = (rules || []).find((r) => r.match === key)
         if (existing) await db.rules.update(existing.id, { category: finalCategory })
         else await db.rules.add({ match: key, category: finalCategory, createdAt: Date.now() })

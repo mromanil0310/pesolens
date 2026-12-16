@@ -68,7 +68,7 @@ export default function Budgets() {
               return (
                 <Card key={r.id}>
                   <div className="row between">
-                    <span className="row" style={{ gap: 8, fontWeight: 650 }}>
+                    <span className="row row-title" style={{ gap: 8 }}>
                       <CatDot color={categoryColor(r.category)} />{r.category}
                       {isLockedBudgetCategory(r.category) && <Badge tone="navy"><Lock size={11} style={{ verticalAlign: -1 }} /> Fixed</Badge>}
                     </span>
@@ -77,12 +77,12 @@ export default function Budgets() {
                     </div>
                   </div>
                   <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
-                    <span className="value sm" style={{ fontSize: 19, fontWeight: 700 }}>{formatPeso(r.spent)}</span>
+                    <span className="value sm">{formatPeso(r.spent)}</span>
                     <span className="small muted">of {formatPeso(r.limit)}</span>
                   </div>
                   <div className="mt-sm"><Progress value={r.spent} max={r.limit} /></div>
                   <div className="row between mt-sm small">
-                    <span className={over ? '' : 'muted'} style={{ color: over ? 'var(--danger)' : near ? 'var(--warn)' : undefined, fontWeight: over || near ? 600 : 400 }}>
+                    <span className={`${over ? '' : 'muted'} ${over || near ? 'strong' : ''}`} style={{ color: over ? 'var(--danger)' : near ? 'var(--warn)' : undefined }}>
                       {over ? <><AlertTriangle size={13} style={{ verticalAlign: -2 }} /> Over by {formatPeso(r.spent - r.limit)}</>
                         : near ? `${r.pct}% used — getting close`
                         : <><CheckCircle2 size={13} style={{ verticalAlign: -2, color: 'var(--good)' }} /> {formatPeso(r.remaining)} left</>}
@@ -125,7 +125,9 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, ac
   async function save() {
     const cents = auto ? autoCents : toCentavos(limit)
     if (!category) return toast.push('Pick a category.', 'warn')
-    if (cents <= 0) {
+    // Insurance can legitimately be 0 in a month nothing is billed; only refuse when no policy exists.
+    const nothingTracked = category === 'Insurance' ? policies.length === 0 : cents <= 0
+    if (nothingTracked) {
       return toast.push(
         auto
           ? category === 'Debt Payments'
@@ -150,7 +152,9 @@ function BudgetModal({ budget, availableCats, allCats, subs, policies, loans, ac
   const hint = auto
     ? category === 'Debt Payments'
       ? 'Automatically set from your Loans page\'s monthly dues plus your credit cards\' balances owed (Accounts page) — change those there, not here.'
-      : `Automatically set from your current monthly dues — add, remove or edit one on the ${pageName} page to change this.`
+      : category === 'Insurance'
+        ? 'Automatically set from the premiums due this month — a policy billed every 3 months only counts in the months it is due. Change a policy on the Insurance page to change this.'
+        : `Automatically set from your current monthly dues — add, remove or edit one on the ${pageName} page to change this.`
     : locked
       ? "Rent is a fixed monthly commitment and can't be edited here — delete this budget and set it again if the amount genuinely changed."
       : 'PesoLens warns you as you approach and exceed this amount.'

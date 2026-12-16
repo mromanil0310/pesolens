@@ -21,9 +21,24 @@ import { encrypt, decrypt } from './crypto.js'
 
 export const MAGIC = 'PESOLENS-TRANSFER'
 export const FORMAT_VERSION = 1
+// Version 2 is written only when a package carries pictures, so an older app
+// refuses it with a clear message instead of silently dropping them.
+export const ATTACHMENT_VERSION = 2
+const READABLE_VERSIONS = [FORMAT_VERSION, ATTACHMENT_VERSION]
 export const KDF_LABEL = 'PBKDF2-250000-SHA256'
 export const CIPHER_LABEL = 'AES-GCM-256'
 export const FILE_EXT = 'peso'
+
+/**
+ * `pesolens-transfer-<YYYYMMDD-HHMMSS>.peso`, in the device's local time. The
+ * timestamp keeps each send's name unique, so a second file never collides with
+ * (and gets renamed after) an earlier one. A split send adds `-<part>of<total>`.
+ */
+export function transferFileName(when = new Date(), { part = 1, of = 1 } = {}) {
+  const two = (n) => String(n).padStart(2, '0')
+  const stamp = `${when.getFullYear()}${two(when.getMonth() + 1)}${two(when.getDate())}-${two(when.getHours())}${two(when.getMinutes())}${two(when.getSeconds())}`
+  return `pesolens-transfer-${stamp}${of > 1 ? `-${part}of${of}` : ''}.${FILE_EXT}`
+}
 
 /**
  * Deterministic JSON: the same logical object always serializes to the same
@@ -46,7 +61,7 @@ function headerBytes(header) {
 export async function createTransferPackage(payload, password, meta) {
   const header = {
     magic: MAGIC,
-    formatVersion: FORMAT_VERSION,
+    formatVersion: payload.receipts?.length ? ATTACHMENT_VERSION : FORMAT_VERSION,
     batchId: meta.batchId,
     sourceDeviceId: meta.sourceDeviceId,
     createdAt: new Date().toISOString(),
@@ -78,9 +93,9 @@ export async function readTransferPackage(text, password) {
   if (!header || header.magic !== MAGIC) {
     throw Object.assign(new Error('This file is not a PesoLens transfer package.'), { code: 'malformed' })
   }
-  if (header.formatVersion !== FORMAT_VERSION) {
+  if (!READABLE_VERSIONS.includes(header.formatVersion)) {
     throw Object.assign(
-      new Error(`Unsupported transfer package version. This app reads version ${FORMAT_VERSION}.`),
+      new Error(`Unsupported transfer package version. Update PesoLens on this device and try again.`),
       { code: 'version' }
     )
   }

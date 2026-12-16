@@ -6,6 +6,8 @@
 // the same "suggest, never auto-confirm" shape as transfer matching and
 // transaction duplicate review).
 
+import { isLiability } from './ledger.js'
+
 function normalizeName(name) {
   return String(name || '').toLowerCase().replace(/\s+/g, ' ').trim()
 }
@@ -45,13 +47,6 @@ function accountNamesMatch(a, b) {
   return coreA.every((w) => setB.has(w)) || coreB.every((w) => setA.has(w))
 }
 
-// Mirrors db.js's isLiability — kept local so this stays pure/framework-free
-// like its sibling detectors (duplicates.js, transfers.js), with no
-// dependency on the Dexie-backed db module.
-function isLiabilityType(type) {
-  return type === 'credit' || type === 'loan'
-}
-
 /**
  * Group accounts that look like the same real-world account. Only suggests
  * — nothing is merged or deleted here. An archived account, and a pairing
@@ -68,7 +63,7 @@ export function findAccountMergeCandidates(accounts) {
     const group = [all[i]]
     for (let j = i + 1; j < all.length; j++) {
       if (used.has(all[j].id)) continue
-      if (isLiabilityType(all[i].type) !== isLiabilityType(all[j].type)) continue
+      if (isLiability(all[i].type) !== isLiability(all[j].type)) continue
       if (accountNamesMatch(all[i].name, all[j].name)) group.push(all[j])
     }
     if (group.length > 1) {

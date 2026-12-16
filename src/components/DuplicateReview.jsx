@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Copy, Trash2 } from 'lucide-react'
 import { db, addDismissedGroup } from '../db/db.js'
-import { deleteTransaction } from '../db/transferService.js'
+import { deleteTransactions } from '../db/transferService.js'
 import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
 import { findDuplicateGroups, groupId, DUPLICATE_TRANSACTIONS_DISMISSED_KEY } from '../lib/duplicates.js'
 import { formatPeso } from '../lib/money.js'
@@ -48,9 +48,7 @@ export default function DuplicateReview({ onClose }) {
   async function removeOthers(group) {
     const keep = keptId(group)
     const toRemove = group.filter((t) => t.id !== keep)
-    await db.transaction('rw', db.transactions, async () => {
-      for (const t of toRemove) await deleteTransaction(t)
-    })
+    await deleteTransactions(toRemove)
     await dismiss(group)
     toast.push(`Removed ${toRemove.length} duplicate${toRemove.length === 1 ? '' : 's'}.`, 'good')
   }

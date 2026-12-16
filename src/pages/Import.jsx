@@ -1,9 +1,11 @@
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useEffect } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Upload, FileSpreadsheet, FileText, FileType2, Check, AlertTriangle, ArrowRight, ArrowLeft, Copy, RotateCcw, Lock } from 'lucide-react'
-import { db, createAccount } from '../db/db.js'
+import { db, createAccount, getMeta, setMeta } from '../db/db.js'
 import { useAccounts, useToast } from '../state/store.jsx'
 import { parseFile } from '../lib/parsers.js'
-import { INSTITUTIONS, autoMap, normalizeRow, parsePdfLine } from '../lib/importAdapters.js'
+import { INSTITUTIONS, autoMap, normalizeRow, parsePdfLine, canSkipMapping } from '../lib/importAdapters.js'
+import { IMPORT_SOURCE_KEY, rememberSource, initialSource, accountFor } from '../lib/importSource.js'
 import { prepareImport, commitImport } from '../db/importService.js'
 import { formatPeso } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
@@ -19,7 +21,7 @@ const FIELD_LABELS = {
   reference: 'Reference No.',
 }
 
-export default function Import() {
+export default function Import({ embedded = false }) {
   const accounts = useAccounts()
   const toast = useToast()
   const navigate = useNavigate()
@@ -39,10 +41,21 @@ export default function Import() {
   const [pdfPassword, setPdfPassword] = useState('')
   const [summary, setSummary] = useState(null)
 
+  // The bank and account used last time, so a monthly re-import starts at "choose file".
+  const savedSource = useLiveQuery(() => getMeta(IMPORT_SOURCE_KEY, null), [], undefined)
+  const sourceApplied = useRef(false)
+  useEffect(() => {
+    if (sourceApplied.current || savedSource === undefined || !accounts) return
+    sourceApplied.current = true
+    const start = initialSource(savedSource, accounts.filter((a) => !a.isSample))
+    setInstitution(start.institution); setAccountId(start.accountId)
+  }, [savedSource, accounts])
+
   if (accounts === null) return <Spinner />
 
   function reset() {
-    setStep('source'); setInstitution(''); setAccountId(''); setNewAccountName('')
+    // Keep the bank and account: "import another" is usually the same one.
+    setStep('source'); setNewAccountName('')
     setFile(null); setParsed(null); setMapping(null); setPrepared([]); setSelected(new Set())
     setError(null); setPdfPassword(''); setSummary(null)
   }
@@ -56,8 +69,11 @@ export default function Import() {
       if (result.isPDF) {
         buildPdfReview(result)
       } else {
-        setMapping(autoMap(result.headers))
-        setStep('mapping')
+        const guess = autoMap(result.headers)
+        setMapping(guess)
+        // A recognised format with clean rows goes straight to review; "Adjust columns" is there if it's wrong.
+        if (canSkipMapping(result, guess, institution)) await goToReview(result, guess)
+        else setStep('mapping')
       }
     } catch (err) {
       if (err.code === 'password') setError('This PDF is locked. Enter its password below and choose the file again, or export an unlocked CSV/Excel instead.')
@@ -77,13 +93,13 @@ export default function Import() {
     finishPrepare(drafts, result)
   }
 
-  async function goToReview() {
+  async function goToReview(parsedArg = parsed, mappingArg = mapping) {
     setBusy(true)
     try {
-      const drafts = parsed.rows
-        .map((r) => normalizeRow(r, mapping, institution))
+      const drafts = parsedArg.rows
+        .map((r) => normalizeRow(r, mappingArg, institution))
         .filter((d) => d.date || d.amount !== 0) // drop completely blank rows
-      finishPrepare(drafts, parsed)
+      await finishPrepare(drafts, parsedArg)
     } finally {
       setBusy(false)
     }
@@ -121,6 +137,7 @@ export default function Import() {
         fileName: file?.name || '',
         mapping: parsed?.isPDF ? { pdf: true } : mapping,
       })
+      await setMeta(IMPORT_SOURCE_KEY, rememberSource(savedSource, institution, acctId))
       const needsReview = toImport.filter((r) => r.needsReview).length
       setSummary({ inserted, skipped: prepared.length - toImport.length, needsReview })
       setStep('done')
@@ -137,12 +154,14 @@ export default function Import() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Import Statements</h1>
-        <p>Bring in transactions from GCash, Maya, banks and more. Files are read on your device only — nothing is uploaded.</p>
-      </div>
+      {!embedded && (
+        <div className="page-head">
+          <h1>Import Statements</h1>
+          <p>Bring in transactions from GCash, Maya, banks and more. Files are read on your device only — nothing is uploaded.</p>
+        </div>
+      )}
 
-      <div className="row wrap mb" style={{ gap: 6 }}>
+      <div className="row wrap mb step-row" style={{ gap: 6 }}>
         {STEPS.map(([key, label], i) => (
           <Badge key={key} tone={i === stepIndex ? 'teal' : i < stepIndex ? 'good' : ''}>
             {i < stepIndex ? <Check size={13} /> : `${i + 1}.`} {label}
@@ -155,7 +174,7 @@ export default function Import() {
       {step === 'source' && (
         <Card className="pad-lg">
           <Field label="1. Which account is this statement from?">
-            <select value={institution} onChange={(e) => { setInstitution(e.target.value); setError(null) }}>
+            <select value={institution} onChange={(e) => { setInstitution(e.target.value); setAccountId(accountFor(savedSource, e.target.value, accounts.filter((a) => !a.isSample))); setError(null) }}>
               <option value="">Select institution…</option>
               {INSTITUTIONS.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
             </select>
@@ -187,8 +206,8 @@ export default function Import() {
                   onDrop={(e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]) }}>
                   {busy ? <p className="muted">Reading file…</p> : (
                     <>
-                      <Upload size={28} style={{ color: 'var(--teal-600)' }} />
-                      <p style={{ margin: '8px 0 0', fontWeight: 600 }}>Click to choose, or drop your file here</p>
+                      <Upload size={28} style={{ color: 'var(--accent-text)' }} />
+                      <p className="strong" style={{ margin: '8px 0 0' }}>Click to choose, or drop your file here</p>
                       <p className="small muted" style={{ margin: '4px 0 0' }}>{file ? file.name : 'CSV, Excel or PDF'}</p>
                     </>
                   )}
@@ -209,7 +228,7 @@ export default function Import() {
 
       {step === 'mapping' && parsed && (
         <MappingStep parsed={parsed} mapping={mapping} setMapping={setMapping}
-          onBack={() => { setStep('source'); setParsed(null) }} onNext={goToReview} busy={busy} institution={institution} />
+          onBack={() => { setStep('source'); setParsed(null) }} onNext={() => goToReview()} busy={busy} institution={institution} />
       )}
 
       {step === 'review' && (
@@ -247,7 +266,7 @@ function MappingStep({ parsed, mapping, setMapping, onBack, onNext, busy, instit
   return (
     <>
       <Card className="mb">
-        <div className="card-title">Match your statement's columns to PesoLens</div>
+        <h2 className="card-title">Match your statement's columns to PesoLens</h2>
         <p className="small muted" style={{ marginTop: -6 }}>We guessed these from your file's headers. Fix any that look wrong.</p>
         <div className="chips mb">
           <button className={`chip ${mapping.amountMode === 'single' ? 'active' : ''}`} onClick={() => setMapping((m) => ({ ...m, amountMode: 'single' }))}>One amount column</button>
@@ -276,7 +295,7 @@ function MappingStep({ parsed, mapping, setMapping, onBack, onNext, busy, instit
       </Card>
 
       <Card style={{ padding: 0 }} className="mb">
-        <div style={{ padding: '14px 18px 0' }} className="card-title">Preview ({okCount} of {previewRows.length} rows read correctly)</div>
+        <h2 style={{ padding: '14px 18px 0' }} className="card-title">Preview ({okCount} of {previewRows.length} rows read correctly)</h2>
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Date</th><th>Description</th><th style={{ textAlign: 'right' }}>Amount</th><th>Status</th></tr></thead>
@@ -367,7 +386,7 @@ function ReviewStep({ prepared, selected, setSelected, onBack, onConfirm, busy, 
       </Card>
 
       <div className="row between">
-        <Button variant="ghost" onClick={onBack}><ArrowLeft size={16} /> Back</Button>
+        <Button variant="ghost" onClick={onBack}><ArrowLeft size={16} /> {isPdf ? 'Back' : 'Adjust columns'}</Button>
         <Button variant="primary" onClick={onConfirm} disabled={busy || selected.size === 0}>
           {busy ? 'Importing…' : `Import ${selected.size} transaction${selected.size === 1 ? '' : 's'}`} <Check size={16} />
         </Button>

@@ -16,9 +16,10 @@
 // outstanding balance is what's budgeted to pay down.
 
 import { totalMonthlyCost } from './subscriptions.js'
-import { monthlyCost as insuranceMonthlyCost } from './insurance.js'
+import { totalDueInMonth as insuranceDueInMonth } from './insurance.js'
+import { currentMonthKey } from './format.js'
 import { totalMonthlyDue as loansMonthlyDue } from './loans.js'
-import { accountBalance } from '../db/db.js'
+import { cardsOwing } from './ledger.js'
 
 /** Categories whose limit is always computed from live data, never typed in. */
 export const AUTO_BUDGET_CATEGORIES = ['Subscriptions', 'Insurance', 'Debt Payments']
@@ -31,14 +32,7 @@ export const AUTO_BUDGET_PAGE_NAME = { Subscriptions: 'Subscriptions', Insurance
 
 /** Total currently owed across credit-card accounts, in centavos. */
 export function totalCreditCardDebt(accounts, txns) {
-  const byAccount = new Map()
-  for (const t of txns || []) {
-    if (!byAccount.has(t.accountId)) byAccount.set(t.accountId, [])
-    byAccount.get(t.accountId).push(t)
-  }
-  return (accounts || [])
-    .filter((a) => a.type === 'credit')
-    .reduce((sum, a) => sum + Math.max(0, accountBalance(a, byAccount.get(a.id) || [])), 0)
+  return cardsOwing(accounts, txns).total
 }
 
 export function isAutoBudgetCategory(category) {
@@ -63,18 +57,18 @@ export function isLimitLocked(category, isExisting) {
 /**
  * The limit actually used for a budget row. For an auto category this
  * ignores the stored value and computes it fresh from the live subscriptions/
- * insurance/loans/accounts data; any other category (including a
+ * insurance/loans/accounts data (insurance: only the premiums due in `month`); any other category (including a
  * locked-but-manual one like Rent) just uses what's stored.
  */
-export function effectiveLimit(budget, subscriptions, insurancePolicies, loans, accounts, txns) {
+export function effectiveLimit(budget, subscriptions, insurancePolicies, loans, accounts, txns, month = currentMonthKey()) {
   if (budget.category === 'Subscriptions') {
     const confirmed = (subscriptions || []).filter((s) => s.status === 'confirmed')
     return Math.round(totalMonthlyCost(confirmed))
   }
   if (budget.category === 'Insurance') {
-    return Math.round(
-      (insurancePolicies || []).reduce((a, p) => a + insuranceMonthlyCost(p.premiumAmount, p.frequency), 0)
-    )
+    // Only what is billed in this month — a quarterly premium counts in its
+    // due month and is 0 in the two between.
+    return Math.round(insuranceDueInMonth(insurancePolicies, month))
   }
   if (budget.category === 'Debt Payments') {
     return Math.round(loansMonthlyDue(loans) + totalCreditCardDebt(accounts, txns))

@@ -1,88 +1,49 @@
 import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Plus, Wallet, Pencil, Trash2, Landmark, Smartphone, PiggyBank, CreditCard, Banknote, HandCoins, Merge, Repeat, Shield } from 'lucide-react'
-import { db, createAccount, accountBalance, isLiability, ACCOUNT_TYPES } from '../db/db.js'
-import { deleteAccountWithTransactions } from '../db/transferService.js'
-import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, useToast, useMeta } from '../state/store.jsx'
-import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
+import { Plus, Wallet, Pencil, Landmark, Smartphone, PiggyBank, Banknote, Merge } from 'lucide-react'
+import { ACCOUNT_TYPES } from '../db/db.js'
+import { isLiability, balances, assetTotal, groupByAccount } from '../lib/ledger.js'
+import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
+import { formatPeso } from '../lib/money.js'
 import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
-import { monthlyCost as subscriptionMonthlyCost } from '../lib/subscriptions.js'
-import { monthlyCost as insuranceMonthlyCost } from '../lib/insurance.js'
-import { isPaidOff as loanIsPaidOff } from '../lib/loans.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { Card, Button, EmptyState, Spinner } from '../components/ui.jsx'
+import AccountModal from '../components/AccountModal.jsx'
 import AccountMergeReview from '../components/AccountMergeReview.jsx'
 
-const TYPE_ICON = { cash: Banknote, ewallet: Smartphone, savings: PiggyBank, checking: Landmark, credit: CreditCard, loan: HandCoins, other: Wallet }
+const TYPE_ICON = { cash: Banknote, ewallet: Smartphone, savings: PiggyBank, checking: Landmark, other: Wallet }
 
+// Accounts is where the money you HAVE lives: cash, wallets and savings. Debts (credit cards, loans, subscriptions
+// and insurance) are on Financial Dues, and money you expect is on Receivables.
 export default function Accounts() {
-  const navigate = useNavigate()
   const accounts = useAccounts()
   const txns = useTransactions()
-  const subscriptions = useSubscriptions()
-  const insurancePolicies = useInsurancePolicies()
-  const loans = useLoans()
   const toast = useToast()
   const [editing, setEditing] = useState(null) // account object or 'new'
   const [mergingDuplicates, setMergingDuplicates] = useState(false)
   const dismissedMergeIds = useMeta(ACCOUNT_MERGE_DISMISSED_KEY, [])
+  const held = useMemo(() => (accounts || []).filter((a) => !isLiability(a.type)), [accounts])
   const mergeCandidateCount = useMemo(() => {
     const dismissedSet = new Set(dismissedMergeIds)
-    return findAccountMergeCandidates(accounts || []).filter((g) => !dismissedSet.has(groupId(g))).length
-  }, [accounts, dismissedMergeIds])
+    return findAccountMergeCandidates(held).filter((g) => !dismissedSet.has(groupId(g))).length
+  }, [held, dismissedMergeIds])
 
-  const txnsByAccount = useMemo(() => {
-    const map = new Map()
-    for (const t of txns || []) {
-      if (!map.has(t.accountId)) map.set(t.accountId, [])
-      map.get(t.accountId).push(t)
-    }
-    return map
-  }, [txns])
+  const txnsByAccount = useMemo(() => groupByAccount(txns), [txns])
 
-  if (accounts === null || txns === null || subscriptions === null || insurancePolicies === null || loans === null) return <Spinner />
+  if (accounts === null || txns === null) return <Spinner />
 
-  const withBalances = accounts.map((a) => ({
+  const balanceOf = balances(accounts, txns)
+  const list = held.map((a) => ({
     ...a,
-    balance: accountBalance(a, txnsByAccount.get(a.id) || []),
+    balance: balanceOf.get(a.id),
     count: (txnsByAccount.get(a.id) || []).length,
   }))
-
-  const assets = withBalances.filter((a) => !isLiability(a.type))
-  const liabilities = withBalances.filter((a) => isLiability(a.type))
-  const totalAssets = assets.reduce((s, a) => s + a.balance, 0)
-  const totalLiabilities = liabilities.reduce((s, a) => s + a.balance, 0)
-  const netWorth = totalAssets - totalLiabilities
-
-  // Credit cards are managed on the Loans & Credit Cards page now, not here —
-  // a literal "loan"-type account (distinct from the Loans feature's own
-  // records) is the only thing left in this editable liabilities list.
-  const otherLiabilities = liabilities.filter((a) => a.type !== 'credit')
-
-  // Subscriptions, insurance, loans and credit cards shown as recurring
-  // obligations, in the same account-list format as real accounts — their
-  // "amount owed" is each item's current monthly due (or, for a credit card,
-  // its current balance — it has no fixed monthly due; see requirements doc).
-  const subscriptionItems = subscriptions.filter((s) => s.status === 'confirmed').map((s) => ({
-    id: s.id, name: s.name, subtitle: s.isSample ? 'Sample' : 'Subscription', owed: Math.round(subscriptionMonthlyCost(s.amount, s.frequency)),
-  }))
-  const insuranceItems = insurancePolicies.map((p) => ({
-    id: p.id, name: p.name, subtitle: p.provider || 'Insurance', owed: Math.round(insuranceMonthlyCost(p.premiumAmount, p.frequency)),
-  }))
-  const loanAndCardItems = [
-    ...loans.map((l) => ({
-      id: `loan-${l.id}`, name: l.name, subtitle: l.lender || (loanIsPaidOff(l) ? 'Paid off' : 'Loan'), owed: loanIsPaidOff(l) ? 0 : (l.monthlyDue || 0),
-    })),
-    ...withBalances.filter((a) => a.type === 'credit').map((a) => ({
-      id: `card-${a.id}`, name: a.name, subtitle: a.institution || 'Credit Card', owed: a.balance,
-    })),
-  ]
+  const totalAssets = assetTotal(accounts, txns)
 
   return (
     <>
       <div className="page-head row between wrap">
         <div>
           <h1>Accounts</h1>
-          <p>Your wallets, banks, cash and cards — each with its own running balance.</p>
+          <p>Your cash, wallets and savings — each with its own running balance.</p>
         </div>
         <div className="row" style={{ gap: 8 }}>
           {mergeCandidateCount > 0 && (
@@ -92,7 +53,7 @@ export default function Accounts() {
         </div>
       </div>
 
-      {accounts.length === 0 ? (
+      {list.length === 0 ? (
         <Card>
           <EmptyState icon={<Wallet size={26} />} title="No accounts yet"
             action={<Button variant="primary" onClick={() => setEditing('new')}><Plus size={18} /> Add your first account</Button>}>
@@ -103,26 +64,9 @@ export default function Accounts() {
       ) : (
         <>
           <div className="grid cols-3 mb">
-            <Card className="stat"><span className="label">Available (cash & savings)</span><span className="value">{formatPeso(totalAssets)}</span></Card>
-            <Card className="stat"><span className="label">What you owe (cards & loans)</span><span className="value" style={{ color: totalLiabilities > 0 ? 'var(--danger)' : undefined }}>{formatPeso(totalLiabilities)}</span></Card>
-            <Card className="stat"><span className="label">Net position</span><span className={`value ${netWorth >= 0 ? 'pos' : 'neg'}`}>{formatPeso(netWorth)}</span></Card>
+            <Card className="stat"><span className="label">Available (cash, wallets &amp; savings)</span><span className="value">{formatPeso(totalAssets)}</span></Card>
           </div>
-
-          <AccountList title="Cash, wallets & savings" list={assets} onEdit={setEditing} />
-          {otherLiabilities.length > 0 && <div className="mt" />}
-          {otherLiabilities.length > 0 && <AccountList title="Other liabilities" list={otherLiabilities} onEdit={setEditing} liability />}
-          {subscriptionItems.length > 0 && <div className="mt" />}
-          {subscriptionItems.length > 0 && (
-            <ObligationList title="Subscriptions" icon={Repeat} list={subscriptionItems} onOpen={() => navigate('/subscriptions')} />
-          )}
-          {insuranceItems.length > 0 && <div className="mt" />}
-          {insuranceItems.length > 0 && (
-            <ObligationList title="Insurance" icon={Shield} list={insuranceItems} onOpen={() => navigate('/insurance')} />
-          )}
-          {loanAndCardItems.length > 0 && <div className="mt" />}
-          {loanAndCardItems.length > 0 && (
-            <ObligationList title="Loans & Credit Cards" icon={HandCoins} list={loanAndCardItems} onOpen={() => navigate('/loans')} />
-          )}
+          <AccountList title="Cash, wallets & savings" list={list} onEdit={setEditing} />
         </>
       )}
 
@@ -138,19 +82,19 @@ export default function Accounts() {
   )
 }
 
-function AccountList({ title, list, onEdit, liability }) {
+function AccountList({ title, list, onEdit }) {
   return (
     <div className="grid cols-2">
-      <div style={{ gridColumn: '1 / -1' }} className="card-title">{title}</div>
+      <h2 style={{ gridColumn: '1 / -1' }} className="card-title">{title}</h2>
       {list.map((a) => {
         const Icon = TYPE_ICON[a.type] || Wallet
         return (
           <Card key={a.id}>
             <div className="row between">
               <div className="row">
-                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--teal-50)', color: 'var(--teal-600)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={20} /></div>
+                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--teal-50)', color: 'var(--accent-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={20} /></div>
                 <div>
-                  <div style={{ fontWeight: 650 }}>{a.name}</div>
+                  <div className="row-title">{a.name}</div>
                   <div className="small muted">{a.institution || ACCOUNT_TYPES.find((t) => t.value === a.type)?.label} · {a.count} transaction{a.count === 1 ? '' : 's'}{a.isSample ? ' · Sample' : ''}</div>
                 </div>
               </div>
@@ -158,109 +102,12 @@ function AccountList({ title, list, onEdit, liability }) {
             </div>
             <div className="divider" />
             <div className="row between">
-              <span className="muted small">{liability ? 'Amount owed' : 'Current balance'}</span>
-              <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: liability && a.balance > 0 ? 'var(--danger)' : 'var(--navy-900)' }}>{formatPeso(a.balance)}</span>
+              <span className="muted small">Current balance</span>
+              <span className="value sm" style={{ color: 'var(--heading)' }}>{formatPeso(a.balance)}</span>
             </div>
           </Card>
         )
       })}
     </div>
-  )
-}
-
-/**
- * Subscriptions, insurance and loans, shown in the same card layout as real
- * accounts — "amount owed" is each item's current monthly due. These aren't
- * real accounts, so a card opens that obligation's own detail page (where it
- * can be edited/managed) instead of an inline edit modal.
- */
-function ObligationList({ title, icon: Icon, list, onOpen }) {
-  return (
-    <div className="grid cols-2">
-      <div style={{ gridColumn: '1 / -1' }} className="card-title">{title}</div>
-      {list.map((item) => (
-        <Card key={item.id} onClick={onOpen} style={{ cursor: 'pointer' }}>
-          <div className="row between">
-            <div className="row">
-              <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--teal-50)', color: 'var(--teal-600)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={20} /></div>
-              <div>
-                <div style={{ fontWeight: 650 }}>{item.name}</div>
-                <div className="small muted">{item.subtitle}</div>
-              </div>
-            </div>
-          </div>
-          <div className="divider" />
-          <div className="row between">
-            <span className="muted small">Amount owed</span>
-            <span className="value sm" style={{ fontSize: 20, fontWeight: 700, color: item.owed > 0 ? 'var(--danger)' : 'var(--navy-900)' }}>{formatPeso(item.owed)}</span>
-          </div>
-        </Card>
-      ))}
-    </div>
-  )
-}
-
-function AccountModal({ account, onClose, onSaved }) {
-  const toast = useToast()
-  const [name, setName] = useState(account?.name || '')
-  const [institution, setInstitution] = useState(account?.institution || '')
-  const [type, setType] = useState(account?.type || 'ewallet')
-  const [opening, setOpening] = useState(account ? String(toPesos(account.openingBalance)) : '')
-  const [notes, setNotes] = useState(account?.notes || '')
-  const [confirmDelete, setConfirmDelete] = useState(false)
-
-  const liability = isLiability(type)
-
-  async function save() {
-    if (!name.trim()) return toast.push('Please give the account a name.', 'warn')
-    const data = { name: name.trim(), institution: institution.trim(), type, openingBalance: toCentavos(opening), notes }
-    if (account) {
-      await db.accounts.update(account.id, data)
-      onSaved('Account updated.')
-    } else {
-      await createAccount(data)
-      onSaved('Account added.')
-    }
-  }
-
-  async function remove() {
-    const count = await deleteAccountWithTransactions(account.id)
-    onSaved(`Account deleted${count ? ` with ${count} transaction${count === 1 ? '' : 's'}` : ''}.`)
-  }
-
-  return (
-    <Modal title={account ? 'Edit account' : 'Add account'} onClose={onClose}
-      footer={
-        <>
-          {account && !account.isSample && (confirmDelete
-            ? <Button variant="danger" onClick={remove}><Trash2 size={16} /> Confirm delete</Button>
-            : <Button variant="danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete</Button>)}
-          <span className="spacer" />
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save}>{account ? 'Save changes' : 'Add account'}</Button>
-        </>
-      }>
-      <Field label="Account name" id="acc-name">
-        <input id="acc-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. GCash, BDO Savings, Cash" autoFocus />
-      </Field>
-      <div className="inline-fields">
-        <Field label="Type" id="acc-type">
-          <select id="acc-type" value={type} onChange={(e) => setType(e.target.value)}>
-            {ACCOUNT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Institution (optional)" id="acc-inst">
-          <input id="acc-inst" value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="e.g. BDO, Maya" />
-        </Field>
-      </div>
-      <Field label={liability ? 'Amount currently owed (₱)' : 'Opening balance (₱)'} id="acc-open"
-        hint={liability ? 'How much you owe on this card/loan right now.' : 'The balance before any transactions you track here. Leave 0 if unsure.'}>
-        <input id="acc-open" inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0.00" />
-      </Field>
-      <Field label="Notes (optional)" id="acc-notes">
-        <textarea id="acc-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
-      {account?.isSample && <div className="banner sample">This is sample data. Remove all sample data from Settings.</div>}
-    </Modal>
   )
 }

@@ -15,7 +15,8 @@ import { daysBetween } from './format.js'
  */
 export function findTransferCandidates(txns, { dayTolerance = 2 } = {}) {
   // Only consider transactions not already part of a confirmed transfer.
-  const pool = txns.filter((t) => !t.transferGroupId)
+  // A receivable's lend / collection rows are never half of a transfer, however well they happen to match.
+  const pool = txns.filter((t) => !t.transferGroupId && t.receivableId == null)
   const outs = pool.filter((t) => t.amount < 0)
   const ins = pool.filter((t) => t.amount > 0)
 

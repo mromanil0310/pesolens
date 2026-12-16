@@ -1,5 +1,5 @@
 import { describe, it, expect } from '../testkit/expect.js'
-import { autoMap, normalizeRow, parsePdfLine } from '../lib/importAdapters.js'
+import { autoMap, normalizeRow, parsePdfLine, canSkipMapping } from '../lib/importAdapters.js'
 
 describe('import adapters — column mapping & normalization', () => {
   it('auto-maps a single-amount CSV header', () => {
@@ -56,5 +56,28 @@ describe('import adapters — column mapping & normalization', () => {
     const credit = parsePdfLine('03/15/2026  SALARY CREDIT  28,500.00')
     expect(credit.amount).toBeGreaterThan(0)
     expect(parsePdfLine('no date or amount here')).toBeNull()
+  })
+})
+
+describe('canSkipMapping — go straight to review when the guess is clearly right', () => {
+  const headers = ['Date', 'Description', 'Amount', 'Balance']
+  const good = [['2026-12-01', 'Jollibee', '-250.00', '9000'], ['2026-12-02', 'Grab', '-180.00', '8820'], ['2026-12-03', 'Salary', '30000', '38820']]
+
+  it('skips when the headers were recognised and the rows read cleanly', () => {
+    expect(canSkipMapping({ headers, rows: good }, autoMap(headers), 'gcash')).toBe(true)
+  })
+
+  it('shows the mapping step when a needed column was not found', () => {
+    const odd = ['When', 'Stuff', 'Value']
+    expect(canSkipMapping({ headers: odd, rows: good }, autoMap(odd), 'other')).toBe(false)
+  })
+
+  it('shows the mapping step when most rows would not read', () => {
+    const junk = [['not a date', 'x', 'abc'], ['??', 'y', 'def'], ['2026-12-01', 'z', '-5']]
+    expect(canSkipMapping({ headers, rows: junk }, autoMap(headers), 'gcash')).toBe(false)
+  })
+
+  it('shows the mapping step for an empty file', () => {
+    expect(canSkipMapping({ headers, rows: [] }, autoMap(headers), 'gcash')).toBe(false)
   })
 })

@@ -1,21 +1,31 @@
+import BackupNudge from '../components/BackupNudge.jsx'
 import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid,
 } from 'recharts'
 import {
-  TrendingUp, TrendingDown, Wallet, PiggyBank, ArrowRight, Upload, Sparkles, ArrowLeftRight, Lightbulb,
+  TrendingUp, TrendingDown, PiggyBank, ArrowRight, Upload, Sparkles, ArrowLeftRight, Lightbulb, Scale,
 } from 'lucide-react'
-import { useAccounts, useTransactions, useSubscriptions, categoryHex } from '../state/store.jsx'
-import { accountBalance, isLiability } from '../db/db.js'
+import { useChartPalette } from '../state/useTheme.js'
+import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
 import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, inMonth, spendingByCategory,
   monthlyTrend, availableMonths, buildInsights,
 } from '../lib/analytics.js'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { formatPeso, formatPesoCompact } from '../lib/money.js'
-import { formatDate, currentMonthKey, formatMonth, addMonths } from '../lib/format.js'
-import { Card, Button, EmptyState, Spinner, CatDot, Badge } from '../components/ui.jsx'
+import { movementLabel } from '../lib/receivables.js'
+import { formatDate, currentMonthKey, formatMonth, addMonths, monthPhrase, previousMonthLabel } from '../lib/format.js'
+import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
+import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
+import {
+  topCategories, DASHBOARD_TOP_CATEGORIES, balanceAsOf, netPositionAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
+  spendingTrend, trendLabel,
+} from '../lib/dashboardFigures.js'
+import { transactionsLink } from '../lib/txnFilters.js'
+import { reportsLink, resolveMonth } from '../lib/monthLinks.js'
+import { tipStyle, CHART_TEXT } from '../lib/chartStyle.js'
 import { categoryColor } from '../state/store.jsx'
 import OnboardingTour from '../components/Onboarding.jsx'
 
@@ -23,6 +33,9 @@ export default function Dashboard() {
   const accounts = useAccounts()
   const txns = useTransactions()
   const subs = useSubscriptions()
+  const palette = useChartPalette()
+  const policies = useInsurancePolicies()
+  const loans = useLoans()
 
   const months = useMemo(() => {
     const m = availableMonths(txns || [])
@@ -30,18 +43,11 @@ export default function Dashboard() {
     if (!m.includes(cur)) m.unshift(cur)
     return m
   }, [txns])
-  const [month, setMonth] = useState(null)
-  const activeMonth = month || months[0] || currentMonthKey()
+  // The month lives in the address (?month=2026-11), so Details → back returns to the same month.
+  const [params, setParams] = useSearchParams()
+  const activeMonth = resolveMonth(params.get('month'), months) || months[0] || currentMonthKey()
+  const setMonth = (m) => setParams(m === months[0] ? {} : { month: m }, { replace: true })
   const prevMonth = addMonths(activeMonth, -1)
-
-  const txnsByAccount = useMemo(() => {
-    const map = new Map()
-    for (const t of txns || []) {
-      if (!map.has(t.accountId)) map.set(t.accountId, [])
-      map.get(t.accountId).push(t)
-    }
-    return map
-  }, [txns])
 
   if (accounts === null || txns === null) return <Spinner />
 
@@ -55,17 +61,20 @@ export default function Dashboard() {
   const rate = savingsRate(monthTx)
   const prevExpenses = totalExpenses(prevTx)
 
-  const available = accounts
-    .filter((a) => !isLiability(a.type))
-    .reduce((s, a) => s + accountBalance(a, txnsByAccount.get(a.id) || []), 0)
+  // Money you hold at the end of the month being viewed (not always "today").
+  const available = balanceAsOf(accounts, txns, activeMonth)
+  const position = netPositionAsOf(accounts, txns, activeMonth)
+  const isCurrentMonth = activeMonth === currentMonthKey()
 
-  const byCategory = spendingByCategory(monthTx).slice(0, 8)
+  // The five biggest categories, and every other peso of Money Out in one "Other" row so the list still adds up.
+  const byCategory = topCategories(spendingByCategory(monthTx), DASHBOARD_TOP_CATEGORIES)
+  const uncategorized = uncategorizedSpending(monthTx)
   const trend = monthlyTrend(txns, activeMonth, 6)
-  const insights = buildInsights(txns, activeMonth, prevMonth, subs || [])
-  const recent = txns.slice(0, 6)
+  const insights = buildInsights(txns, activeMonth, prevMonth, subs || [], { policies: policies || [], loans: loans || [], accounts, txns, month: activeMonth })
+  const recent = monthActivity(txns, activeMonth, 6)
   const transferCount = findTransferCandidates(txns, { dayTolerance: 2 }).length
 
-  const expenseDelta = prevExpenses > 0 ? Math.round(((expenses - prevExpenses) / prevExpenses) * 100) : null
+  const spendTrend = spendingTrend(expenses, prevExpenses)
 
   return (
     <>
@@ -74,10 +83,15 @@ export default function Dashboard() {
           <h1>Dashboard</h1>
           <p>Your money at a glance — {formatMonth(activeMonth)}.</p>
         </div>
-        {hasData && months.length > 0 && (
-          <select style={{ width: 'auto' }} value={activeMonth} onChange={(e) => setMonth(e.target.value)}>
-            {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
-          </select>
+        {hasData && (
+          <div className="row" style={{ gap: 10 }}>
+            {months.length > 0 && (
+              <select aria-label="Show month" style={{ width: 'auto' }} value={activeMonth} onChange={(e) => setMonth(e.target.value)}>
+                {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
+              </select>
+            )}
+            <Link to="/receipts?tab=statements" className="btn primary"><Upload size={16} /> Import a statement</Link>
+          </div>
         )}
       </div>
 
@@ -85,6 +99,8 @@ export default function Dashboard() {
         <FirstRun hasAccounts={accounts.length > 0} />
       ) : (
         <>
+          <BackupNudge mode="desktop" />
+
           {transferCount > 0 && (
             <div className="banner info mb">
               <ArrowLeftRight size={18} />
@@ -93,41 +109,70 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* Stat tiles */}
-          <div className="grid cols-4 mb">
-            <div className="card stat"><span className="label"><TrendingUp size={15} color="var(--good)" /> Money In</span><span className="value pos">{formatPeso(income)}</span></div>
-            <div className="card stat"><span className="label"><TrendingDown size={15} color="var(--warn)" /> Money Out</span>
-              <span className="value">{formatPeso(expenses)}</span>
-              {expenseDelta !== null && <span className={`delta ${expenseDelta > 0 ? 'up' : 'down'}`}>{expenseDelta > 0 ? '▲' : '▼'} {Math.abs(expenseDelta)}% vs last month</span>}
+          {/* This month at a glance: the net result leads, the pieces sit beside it */}
+          <div className="card summary mb">
+            <div className="lead">
+              <span className="label">Net {monthPhrase(activeMonth)}</span>
+              <span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span>
+              <span className="note">Savings rate {rate}%</span>
             </div>
-            <div className="card stat"><span className="label"><Wallet size={15} /> Net this month</span><span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span></div>
-            <div className="card stat"><span className="label"><PiggyBank size={15} /> Available balance</span><span className="value">{formatPeso(available)}</span>
-              <span className="delta" style={{ color: 'var(--muted)' }}>Savings rate {rate}%</span>
+            <div>
+              <span className="label"><span className="metric-icon in"><TrendingUp size={15} /></span> Money In</span>
+              <span className="value">{formatPeso(income)}</span>
+            </div>
+            <div>
+              <span className="label"><span className="metric-icon out"><TrendingDown size={15} /></span> Money Out</span>
+              <span className="value">{formatPeso(expenses)}</span>
+              {spendTrend && <span className={`delta ${spendTrend.direction}`}>{trendLabel(spendTrend, previousMonthLabel(activeMonth))}</span>}
+            </div>
+            <div>
+              <span className="label"><span className="metric-icon"><PiggyBank size={15} /></span> Available balance</span>
+              <span className="value">{formatPeso(available)}</span>
+              {!isCurrentMonth && <span className="note">As of {formatDate(monthEndISO(activeMonth))}</span>}
+            </div>
+            <div>
+              <span className="label"><span className="metric-icon"><Scale size={15} /></span> Net position</span>
+              <span className={`value ${position.net < 0 ? 'neg' : ''}`}>{formatPeso(position.net)}</span>
+              <span className="note">{position.owed > 0 ? `After ${formatPeso(position.owed)} owed` : 'Nothing owed'}</span>
             </div>
           </div>
 
           <div className="grid cols-2 mb">
             {/* Spending by category */}
-            <Card title="Where your money went" action={<Link className="small" to="/reports">Details</Link>}>
+            <Card title="Where your money went" action={<Link className="small" to={reportsLink(activeMonth)}>Details</Link>}>
               {byCategory.length === 0 ? (
-                <EmptyState title="No spending this month" />
+                <EmptyState title={`No spending ${monthPhrase(activeMonth)}`} />
               ) : (
                 <div className="row" style={{ gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div style={{ width: 170, height: 170, flex: 'none' }}>
+                  <ChartFrame label="Spending by category" summary={summarizeCategories(byCategory)} style={{ width: 170, height: 170, flex: 'none', position: 'relative' }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie data={byCategory} dataKey="amount" nameKey="category" cx="50%" cy="50%" innerRadius={48} outerRadius={80} paddingAngle={2}>
-                          {byCategory.map((d) => <Cell key={d.category} fill={categoryHex(d.category)} />)}
+                          {byCategory.map((d) => <Cell key={d.category} fill={d.isOther ? palette.neutral : categoryHex(d.category)} />)}
                         </Pie>
-                        <Tooltip formatter={(v) => formatPeso(v)} />
+                        <Tooltip formatter={(v) => formatPeso(v)} contentStyle={tipStyle} itemStyle={{ color: 'var(--ink)' }} />
                       </PieChart>
                     </ResponsiveContainer>
-                  </div>
+                    <div className="donut-total" aria-hidden="true">
+                      <span className="small muted">Money Out</span>
+                      <b>{formatPeso(expenses, { decimals: 0 })}</b>
+                    </div>
+                  </ChartFrame>
                   <div style={{ flex: 1, minWidth: 180 }}>
                     {byCategory.map((d) => (
-                      <div key={d.category} className="row between" style={{ padding: '5px 0' }}>
-                        <span className="row small" style={{ gap: 8 }}><CatDot color={categoryColor(d.category)} />{d.category}</span>
-                        <span className="small nowrap" style={{ fontWeight: 600 }}>{formatPeso(d.amount)}</span>
+                      <div key={d.category} className="cat-row">
+                        <span className="row small wrap" style={{ gap: '2px 8px' }}>
+                          <CatDot color={d.isOther ? palette.neutral : categoryColor(d.category)} />{d.category}
+                          {d.isOther && <span className="muted">({d.count} more)</span>}
+                          {d.category === 'Uncategorized' && uncategorized.count > 0 && (
+                            <Link className="link-btn" to={categorizeLink(activeMonth)}
+                              aria-label={`Categorize ${uncategorized.count} uncategorized ${uncategorized.count === 1 ? 'transaction' : 'transactions'} in ${formatMonth(activeMonth)}`}>
+                              Categorize {uncategorized.count}
+                            </Link>
+                          )}
+                        </span>
+                        <span className="small nowrap strong">{formatPeso(d.amount)}</span>
+                        <div className="share"><span style={{ width: `${expenses > 0 ? Math.min(100, (d.amount / expenses) * 100) : 0}%`, background: d.isOther ? palette.neutral : categoryHex(d.category) }} /></div>
                       </div>
                     ))}
                   </div>
@@ -137,30 +182,32 @@ export default function Dashboard() {
 
             {/* Monthly trend */}
             <Card title="Money In vs Money Out (6 months)">
-              <div style={{ width: '100%', height: 210 }}>
+              <ChartFrame label="Money In versus Money Out, last 6 months" summary={summarizeTrend(trend)} style={{ width: '100%', height: 210 }}>
                 <ResponsiveContainer>
                   <BarChart data={trend} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-                    <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={11} stroke="var(--muted)" />
-                    <YAxis tickFormatter={(v) => formatPesoCompact(v)} fontSize={11} stroke="var(--muted)" width={54} />
-                    <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="income" name="Money In" fill="#16a394" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="expenses" name="Money Out" fill="#1d4e7a" radius={[3, 3, 0, 0]} />
+                    <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m).slice(0, 3)} fontSize={CHART_TEXT} stroke="var(--muted)" />
+                    <YAxis tickFormatter={(v) => formatPesoCompact(v)} fontSize={CHART_TEXT} stroke="var(--muted)" width={54} />
+                    <Tooltip formatter={(v) => formatPeso(v)} labelFormatter={formatMonth} contentStyle={tipStyle} labelStyle={{ color: 'var(--ink)' }} itemStyle={{ color: 'var(--ink)' }} cursor={{ fill: 'var(--surface-2)' }} />
+                    <Legend wrapperStyle={{ fontSize: CHART_TEXT }} />
+                    <Bar dataKey="income" name="Money In" fill={palette.moneyIn} radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="expenses" name="Money Out" fill={palette.moneyOut} radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </ChartFrame>
             </Card>
           </div>
 
           <div className="grid cols-2">
             {/* Recent transactions */}
-            <Card title="Recent activity" action={<Link className="small" to="/transactions">See all</Link>}>
+            <Card title={isCurrentMonth ? 'Recent activity' : `Activity in ${formatMonth(activeMonth)}`}
+              action={<Link className="small" to={transactionsLink({ from: `${activeMonth}-01`, to: monthEndISO(activeMonth) })}>See all</Link>}>
+              {recent.length === 0 && <EmptyState title={`No activity in ${formatMonth(activeMonth)}`} />}
               {recent.map((t) => (
-                <div key={t.id} className="row between" style={{ padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
+                <div key={t.id} className="tx-row">
                   <div>
-                    <div style={{ fontWeight: 550, fontSize: 14 }}>{t.description}</div>
-                    <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? 'Transfer' : t.category}</div>
+                    <div className="row-title t-ui">{t.description}</div>
+                    <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? (movementLabel(t) || 'Transfer') : t.category}</div>
                   </div>
                   <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>
                 </div>
@@ -196,7 +243,7 @@ function FirstRun({ hasAccounts }) {
           <Step n={1} title="Add your accounts" done={hasAccounts} to="/accounts" cta="Add account">
             GCash, Maya, your bank, cash — wherever your money is.
           </Step>
-          <Step n={2} title="Import a statement" to="/import" cta="Import now">
+          <Step n={2} title="Import a statement" to="/receipts?tab=statements" cta="Import now">
             Bring in your transactions from a CSV, Excel or PDF export.
           </Step>
           <Step n={3} title="See where it goes" to="/reports" cta="Explore">
@@ -222,7 +269,7 @@ function Step({ n, title, children, to, cta, done }) {
       </div>
       <h4 style={{ margin: '10px 0 6px' }}>{title}</h4>
       <p className="small muted" style={{ minHeight: 40 }}>{children}</p>
-      <Link to={to}><Button variant="primary" size="sm" block>{cta} <ArrowRight size={14} /></Button></Link>
+      <Link to={to} className="btn primary sm block">{cta} <ArrowRight size={14} /></Link>
     </div>
   )
 }

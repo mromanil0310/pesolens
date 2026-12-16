@@ -4,7 +4,8 @@ import { mergeAccounts } from '../db/accountService.js'
 import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
 import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
 import { formatPeso } from '../lib/money.js'
-import { accountBalance, ACCOUNT_TYPES, addDismissedGroup } from '../db/db.js'
+import { ACCOUNT_TYPES, addDismissedGroup } from '../db/db.js'
+import { accountBalance, groupByAccount, isLiability } from '../lib/ledger.js'
 import { Modal, Button, EmptyState, Card } from './ui.jsx'
 
 /**
@@ -23,17 +24,11 @@ export default function AccountMergeReview({ onClose }) {
   const dismissedSet = useMemo(() => new Set(dismissedIds), [dismissedIds])
   const [keepId, setKeepId] = useState({})
 
-  const txnsByAccount = useMemo(() => {
-    const map = new Map()
-    for (const t of txns || []) {
-      if (!map.has(t.accountId)) map.set(t.accountId, [])
-      map.get(t.accountId).push(t)
-    }
-    return map
-  }, [txns])
+  const txnsByAccount = useMemo(() => groupByAccount(txns), [txns])
 
   const groups = useMemo(() => {
-    const found = findAccountMergeCandidates(accounts || [])
+    // Only accounts that hold money you have; cards and loans are managed on Financial Dues.
+    const found = findAccountMergeCandidates((accounts || []).filter((a) => !isLiability(a.type)))
     // Most-used account first, so the default "keep" choice is whichever
     // has actually been in use, not just whichever has the lower id.
     return found.map((g) =>

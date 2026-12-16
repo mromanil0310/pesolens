@@ -48,7 +48,7 @@ export default function TransferReconcile({ onClose }) {
       </p>
       <div className="row mb" style={{ gap: 10 }}>
         <span className="small muted">Match dates within</span>
-        <select style={{ width: 'auto' }} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))}>
+        <select aria-label="Match dates within" style={{ width: 'auto' }} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))}>
           <option value={0}>same day</option>
           <option value={1}>1 day</option>
           <option value={2}>2 days</option>

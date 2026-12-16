@@ -66,27 +66,32 @@ describe('effectiveLimit', () => {
     expect(effectiveLimit(budget, subs, [], [])).toBe(54900)
   })
 
-  it('Insurance ignores the stored limit and sums policies\' monthly-equivalent cost live', () => {
+  it('Insurance ignores the stored limit and counts only the premiums due in the month', () => {
     const budget = { category: 'Insurance', limit: 1 }
     const policies = [
-      { premiumAmount: 120000, frequency: 'monthly' },
-      { premiumAmount: 1800000, frequency: 'annual' }, // 150000/month
+      { startDate: '2026-05-10', premiumAmount: 120000, frequency: 'monthly' },
+      { startDate: '2026-03-15', premiumAmount: 1800000, frequency: 'annual' },
+      { startDate: '2026-12-26', premiumAmount: 1250000, frequency: 'quarterly' },
     ]
-    expect(effectiveLimit(budget, [], policies, [])).toBe(120000 + 150000)
+    const limit = (month) => effectiveLimit(budget, [], policies, [], [], [], month)
+    expect(limit('2027-01')).toBe(120000)                     // monthly only
+    expect(limit('2027-02')).toBe(120000)
+    expect(limit('2027-03')).toBe(120000 + 1800000 + 1250000) // annual and quarterly both fall due
+    expect(limit('2027-04')).toBe(120000)
   })
 
   it('Debt Payments ignores the stored limit and sums not-yet-paid-off loans\' monthly due live', () => {
     const budget = { category: 'Debt Payments', limit: 1 }
     const loans = [
-      { originalAmount: 1000000, monthlyDue: 50000, monthsPaid: 0 },
-      { originalAmount: 100000, monthlyDue: 20000, monthsPaid: 5 }, // paid off — excluded
+      { originalAmount: 1000000, monthlyDue: 50000, installmentsPaid: 0 },
+      { originalAmount: 100000, monthlyDue: 20000, installmentsPaid: 5 }, // paid off — excluded
     ]
     expect(effectiveLimit(budget, [], [], loans)).toBe(50000)
   })
 
   it('Debt Payments adds credit cards\' current amount owed on top of loan dues', () => {
     const budget = { category: 'Debt Payments', limit: 1 }
-    const loans = [{ originalAmount: 1000000, monthlyDue: 50000, monthsPaid: 0 }]
+    const loans = [{ originalAmount: 1000000, monthlyDue: 50000, installmentsPaid: 0 }]
     const accounts = [
       { id: 1, type: 'credit', openingBalance: 300000 },
       { id: 2, type: 'savings', openingBalance: 999999 }, // not a credit card — excluded

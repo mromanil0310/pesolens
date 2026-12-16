@@ -40,6 +40,7 @@ accounting software** — keep it simple, accurate, and private over clever.
 - JSX only in `.jsx` files (the build uses esbuild, not Babel — see `docs/ARCHITECTURE.md`).
 - Only free/open-source deps; no paid runtime services, no API keys.
 - Add a `node --test` case for any new pure logic in `src/lib` or `src/db/db.js`.
+- Colours come from the theme tokens in `src/styles/global.css` (`var(--surface)`, `var(--ink)`, …), never hard-coded hex, so light and dark both work. A new token needs a plain light value *and* a `light-dark(light, dark)` pair (`themeCss.test.js` checks they agree). Charts take colours from `useChartPalette()`; call it above any early return.
 - Plain, Filipino-friendly labels in the UI (Money In/Out, not "debit/credit"); avoid accounting jargon.
 
 ## Commands
@@ -49,16 +50,17 @@ accounting software** — keep it simple, accurate, and private over clever.
 - `npm run verify` — `build` + `scan:bundle` (checks `dist/` for forbidden network hosts) + `test`; the full gate
 
 ## Open risks / notes
-- **Two-device transfer (`.peso` export/import, Settings) is unverified on a physical device.**
-  The data layer (idempotency, atomicity, crypto) is covered by automated tests and a live-browser
-  dry run in this environment, but an actual second device, AirDrop/Share Sheet, and iOS Safari PWA
-  install/offline behavior have not been run — see `docs/MANUAL-QA-CHECKLIST.md`.
-- **Camera/OCR receipt capture does not exist.** Only a pure, tested text parser
-  (`src/lib/ocrParser.js`) exists, built against synthetic fixtures. No camera UI, and no OCR
-  engine, is wired up — see `context/2026-12-08_Phase5-OCR-Parser.md` for why that was deferred
-  (this environment can't measure the real-device bundle/memory/latency impact the decision turns
-  on, and Tesseract.js's default distribution fetches assets from a CDN, which the no-network rule
-  above would require vendoring first).
+- **Nothing has been run on a physical phone.** Install, offline, camera, Share Sheet, `.peso`
+  transfer between two real devices and OCR speed/memory are all unverified — see
+  `docs/MANUAL-QA-CHECKLIST.md`.
+- **OCR is on-device Tesseract.js (English), best-effort.** Every file it needs is served by the app
+  (`scripts/ocr-assets.mjs`); never let it fall back to a CDN. It adds `'wasm-unsafe-eval'` to the
+  CSP. Real photographed receipts are untested; nothing saves without the user checking it.
+- **Recorded payments are linked to their due** (`subscriptionId`, `insuranceId`/`insuranceDue`,
+  `loanId`). These links are not carried by `.peso` transfer. A loan's installments paid is derived
+  from its payments plus a frozen `paidBeforeTracking` (never a stored counter — `src/lib/loans.js`), so
+  deleting a payment, or a whole account that paid it, takes its installments back. Read loans through
+  `useLoans()` / `loadDerivedLoans`, never straight from `db.loans` (`loanCounter.test.js` enforces it).
 - **PDF import is best-effort.** Text PDFs only; layouts vary, so parsed rows default to Money Out
   and are flagged for review. CSV/Excel are the reliable paths. Scanned/image PDFs are unsupported.
 - **Ambiguous dates** (both parts ≤ 12) default to **DD/MM/YYYY**; the import preview lets users

@@ -1,9 +1,6 @@
-# Manual QA checklist — two-device transfer (`.peso` export/import)
+# Manual QA checklist — physical devices
 
-This checklist is specific to the two-device transfer feature built on
-`feat/two-device-transfer` (export/import of a `.peso` file between a
-user's own devices, and the deferred camera/OCR receipt-capture path). The
-general app checklist (import, calculations, privacy, UX) is in
+The general app checklist (import, calculations, privacy, UX) is in
 [`TESTING.md`](TESTING.md#manual-qa-checklist) — this one does not repeat it.
 
 **Why a separate list.** Everything below needs either a physical iPhone, a
@@ -32,29 +29,19 @@ consumed by the same browser instance, standing in for the file transfer
 itself. That gap, and everything camera/OCR-related, is what this
 checklist covers.
 
-## Two-device file transfer (manual entry / import path — ships today)
+## Two-device file transfer
 
-- [ ] **NOT RUN** — Export a `.peso` file on Device A (phone), send it to
-  Device B (another phone, or a computer) via AirDrop, confirm it opens
-  the "Receive a transfer" flow in PesoLens on Device B (iOS Safari: a
-  shared file should offer "Open in PesoLens" / "Copy to PesoLens" only if
-  the PWA is installed and registers as a handler — confirm what actually
-  happens if it isn't).
-- [ ] **NOT RUN** — Same, but send the file via the Web Share API /
-  share sheet directly from the export button (if/when wired to
-  `navigator.share`), rather than a manual "Save file" + AirDrop.
-- [ ] **NOT RUN** — Same, but the fallback path: plain download (Safari's
-  "Downloads" / Files app), then manually opening it in PesoLens on the
-  same or another device.
-- [ ] **NOT RUN** — Send a `.peso` file between an iPhone and a desktop
-  browser (e.g. export on iPhone, AirDrop to a MacBook, open the file in
-  PesoLens running in desktop Chrome/Safari) — confirms the format itself,
-  not just same-OS transfers.
-- [ ] **NOT RUN** — Wrong password on import shows a clear error (covered
-  by unit tests for the crypto; not yet seen as an actual on-device error
-  toast triggered by a human mistyping).
-- [ ] **NOT RUN** — Importing a `.peso` file picked from Google Drive /
-  iCloud Drive / a Files app location (not just a local Downloads file).
+Steps: on the phone **Send** → set a password → **Make the file** → **Share** or **Save**. On the
+computer **From phone** → choose the file → **Open file** → **Add to this computer**.
+
+- [ ] **NOT RUN** — Phone to computer via AirDrop (iPhone → Mac) and via cable or USB drive
+      (Android → Windows).
+- [ ] **NOT RUN** — The **Share** button on iOS Safari and Android Chrome. Browsers may refuse the
+      `.peso` file type, in which case only **Save** is offered; note which happens.
+- [ ] **NOT RUN** — **Save** on an installed iPhone app, then find the file in the Files app.
+- [ ] **NOT RUN** — Wrong password on import shows a clear error on a real device.
+- [ ] **NOT RUN** — Choosing a `.peso` file from iCloud Drive or Google Drive.
+- [ ] **NOT RUN** — A send with enough pictures to split into several files imports completely.
 
 ## PWA install / offline (iOS Safari specifically)
 
@@ -67,29 +54,25 @@ checklist covers.
   limited support for registering as a file handler — confirm what
   actually happens rather than assuming parity with desktop).
 
-## Camera capture + OCR (deferred — see `context/2026-12-08_Phase5-OCR-Parser.md`)
+## Camera capture + OCR (built; never run on a phone)
 
-No camera capture UI or OCR engine exists yet; this section is here so the
-checklist doesn't have to be rewritten again when that work resumes.
-Nothing below can be run against the current branch.
+Verified only in a desktop browser with computer-drawn receipts, online and with the server off.
 
-- [ ] **NOT RUN** — Camera capture of a physical receipt in bright light,
-  dim light, and at an angle (perspective-skewed text).
-- [ ] **NOT RUN** — Photo-library picker as an alternative to live camera
-  capture.
-- [ ] **NOT RUN** — Real on-device OCR latency for a typical receipt photo
-  (the spec's own go/no-go budget — not measurable without the device).
-- [ ] **NOT RUN** — Real on-device memory impact of loading an OCR engine
-  + model/language data, specifically on an older/lower-RAM iPhone (the
-  other half of that go/no-go budget).
-- [ ] **NOT RUN** — Resulting bundle size added to the PWA's install/cache
-  footprint, measured on an actual cellular connection, not just devtools.
-- [ ] **NOT RUN** — `ocrParser.js`'s field extraction against **real**
-  photographed receipts (GCash, Maya, retail POS, bank app screenshots) —
-  the current test suite uses hand-typed synthetic text shaped like these
-  formats, not actual OCR engine output, which has its own noise (misread
-  characters, dropped punctuation, line-grouping errors) the synthetic
-  fixtures can't reproduce.
+- [ ] **NOT RUN** — "Take photo" opens the camera on iOS Safari and Android Chrome.
+- [ ] **NOT RUN** — Real paper receipts in bright light, dim light and at an angle.
+- [ ] **NOT RUN** — Real GCash, Maya and bank-app screenshots (use your own; don't add them to git).
+- [ ] **NOT RUN** — Reading time and memory on an older iPhone, including 20+ pictures at once.
+- [ ] **NOT RUN** — OCR on iOS Safari under this CSP (versions before about 16 may block
+      WebAssembly), and that the `data:` fetch fallback works there.
+- [ ] **NOT RUN** — OCR offline right after installing, on a phone.
+
+## Modes, Quick Add and updates
+
+- [ ] **NOT RUN** — First launch on a real phone suggests Mobile; on a Mac/Windows PC, Desktop.
+- [ ] **NOT RUN** — Quick Add with the on-screen keyboard open: Save stays reachable.
+- [ ] **NOT RUN** — After a new release, an installed app offers **Reload** and keeps all records.
+- [ ] **NOT RUN** — Install on Windows (Edge/Chrome) and macOS (Safari "Add to Dock").
+- [ ] **NOT RUN** — A password-protected GCash PDF statement imports.
 
 ## Running this checklist
 

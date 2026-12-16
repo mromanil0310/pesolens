@@ -80,8 +80,17 @@ export async function deleteTransaction(txn) {
     }
     await unpairTransfer(txn.transferGroupId, { exceptId: txn.id })
   }
+  // Nothing else needs to change: a loan's installments paid is derived from the payments recorded against it, so
+  // removing a payment takes its installment back by itself (see src/lib/loans.js).
   await db.transactions.delete(txn.id)
   return { deletedTransferPair: false }
+}
+
+/** Delete several transactions as one step: all of them, or none. */
+export async function deleteTransactions(txns) {
+  await db.transaction('rw', db.transactions, async () => {
+    for (const t of txns) await deleteTransaction(t)
+  })
 }
 
 /**

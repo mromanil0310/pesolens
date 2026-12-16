@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useId, isValidElement, cloneElement } from 'react'
 import { X } from 'lucide-react'
 
 export function Card({ title, action, children, className = '', ...rest }) {
@@ -6,10 +6,23 @@ export function Card({ title, action, children, className = '', ...rest }) {
     <div className={`card ${className}`} {...rest}>
       {(title || action) && (
         <div className="card-title">
-          <span>{title}</span>
+          {title ? <h2>{title}</h2> : <span />}
           {action}
         </div>
       )}
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Gives a chart a name and a text version of its numbers. The chart itself is
+ * only pixels (and hover tooltips), so screen readers and keyboard users read
+ * the summary instead.
+ */
+export function ChartFrame({ label, summary, children, ...rest }) {
+  return (
+    <div role="img" aria-label={summary ? `${label}. ${summary}` : label} {...rest}>
       {children}
     </div>
   )
@@ -33,12 +46,24 @@ export function Button({ children, variant = '', size = '', block = false, ...re
   )
 }
 
+const CONTROLS = new Set(['input', 'select', 'textarea'])
+
+/**
+ * A labelled form field. When the field holds a single input, select or
+ * textarea, the label is tied to it (and the hint is read with it) even if the
+ * caller gave neither an id — so every field has a name for assistive tech.
+ */
 export function Field({ label, hint, children, id }) {
+  const auto = useId()
+  const control = isValidElement(children) && CONTROLS.has(children.type) ? children : null
+  const controlId = id || control?.props.id || auto
+  const hintId = hint ? `${controlId}-hint` : undefined
+  const described = [control?.props['aria-describedby'], hintId].filter(Boolean).join(' ') || undefined
   return (
     <div className="field">
-      {label && <label htmlFor={id}>{label}</label>}
-      {children}
-      {hint && <span className="hint">{hint}</span>}
+      {label && <label htmlFor={control ? controlId : id}>{label}</label>}
+      {control ? cloneElement(control, { id: controlId, 'aria-describedby': described }) : children}
+      {hint && <span className="hint" id={hintId}>{hint}</span>}
     </div>
   )
 }

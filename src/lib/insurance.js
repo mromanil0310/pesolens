@@ -9,6 +9,7 @@
 // see, at a glance, which premiums are paid, due, or overdue.
 
 import { addMonthsISO, addYearsISO, daysBetween, todayISO } from './format.js'
+import { dueStatus, sumPaid } from './dueStatus.js'
 
 export const INSURANCE_TYPES = [
   { value: 'life', label: 'Life Insurance' },
@@ -31,6 +32,11 @@ function advance(dateISO, frequency) {
     case 'annual': return addYearsISO(dateISO, 1)
     default: return addMonthsISO(dateISO, 1) // monthly, and any unrecognized value
   }
+}
+
+/** What one installment costs: its adjusted amount, if the user set one. */
+export function premiumFor(policy, dueDate) {
+  return policy.adjustments?.[dueDate] ?? policy.premiumAmount
 }
 
 /** Equivalent monthly cost in centavos, for comparing policies of different frequencies. */
@@ -73,36 +79,73 @@ export function dueDatesInRange(policy, fromISO, toISO) {
 }
 
 /**
- * Match each due date to the best candidate payment. A candidate is a money-out,
- * non-transfer transaction categorized "Insurance" — restricted to the policy's
+ * What is actually billed in one calendar month (`YYYY-MM`), in centavos: the
+ * premium of every due that falls in it — adjusted amounts included — or 0 when
+ * the policy isn't billed that month (e.g. a quarterly policy in its off months).
+ */
+export function dueInMonth(policy, month) {
+  return dueDatesInRange(policy, `${month}-01`, `${month}-31`)
+    .reduce((sum, d) => sum + (premiumFor(policy, d) || 0), 0)
+}
+
+/** `dueInMonth` summed over every policy. */
+export function totalDueInMonth(policies, month) {
+  return (policies || []).reduce((sum, p) => sum + dueInMonth(p, month), 0)
+}
+
+/**
+ * Match each due date to a payment. A payment recorded against this policy's due
+ * (`insuranceId` + `insuranceDue`) always counts, whatever its amount or date.
+ * Otherwise the best candidate is a money-out, non-transfer, unlinked transaction categorized "Insurance" — restricted to the policy's
  * own account when one is set — within `amountTolerance` of the premium and
  * within `dayTolerance` days of the due date. Each transaction is used for at
  * most one due. Returns one entry per due date:
- *   { dueDate, status: 'paid'|'overdue'|'upcoming', transaction }
+ *   { dueDate, amount, status: 'paid'|'overdue'|'upcoming', transaction }
  */
 export function matchDuesToPayments(policy, dues, txns, { dayTolerance = 10, amountTolerance = 0.1, today = todayISO() } = {}) {
   const candidates = (txns || []).filter((t) =>
     t.amount < 0 &&
     t.type !== 'transfer' &&
+    t.insuranceId == null &&
     t.category === 'Insurance' &&
     (!policy.accountId || t.accountId === policy.accountId)
   )
   const used = new Set()
+  // Every payment recorded against a due counts, and they add up: two part payments for the same due are not one.
+  const linked = new Map()
+  for (const t of txns || []) {
+    if (t.insuranceId == null || t.insuranceId !== policy.id) continue
+    if (!linked.has(t.insuranceDue)) linked.set(t.insuranceDue, [])
+    linked.get(t.insuranceDue).push(t)
+  }
+  const latest = (list) => list.reduce((a, b) => (a.date > b.date ? a : b))
   return dues.map((dueDate) => {
+    const amount = premiumFor(policy, dueDate)
+    if (linked.has(dueDate)) {
+      const payments = linked.get(dueDate)
+      const s = dueStatus({ dueDate, amount, paid: sumPaid(payments) }, today)
+      return { dueDate, amount, status: s.status, paid: s.paid, remaining: s.remaining, payments, transaction: latest(payments) }
+    }
     let best = null
     for (const t of candidates) {
       if (used.has(t.id)) continue
       const amt = Math.abs(t.amount)
-      if (policy.premiumAmount > 0 && Math.abs(amt - policy.premiumAmount) / policy.premiumAmount > amountTolerance) continue
+      if (amount > 0 && Math.abs(amt - amount) / amount > amountTolerance) continue
       const gap = daysBetween(dueDate, t.date)
       if (gap > dayTolerance) continue
       if (!best || gap < best.gap) best = { txn: t, gap }
     }
     if (best) used.add(best.txn.id)
+    // An unlinked payment that matches by account, category, amount and date still counts as the whole premium.
+    if (best) return { dueDate, amount, status: 'paid', paid: Math.abs(best.txn.amount), remaining: 0, payments: [best.txn], transaction: best.txn }
     return {
       dueDate,
-      status: best ? 'paid' : (dueDate < today ? 'overdue' : 'upcoming'),
-      transaction: best?.txn || null,
+      amount,
+      status: dueDate < today ? 'overdue' : 'upcoming',
+      paid: 0,
+      remaining: amount > 0 ? amount : 0,
+      payments: [],
+      transaction: null,
     }
   })
 }

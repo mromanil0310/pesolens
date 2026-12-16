@@ -1,6 +1,8 @@
+import { chartPalette, getResolvedTheme } from '../lib/theme.js'
 import { createContext, useContext, useState, useCallback } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getMeta } from '../db/db.js'
+import { loadDerivedLoans } from '../db/loanService.js'
 
 // ---- Live data hooks (reactive — update automatically on any DB change) ----
 
@@ -28,8 +30,15 @@ export function useInsurancePolicies() {
   return useLiveQuery(() => db.insurancePolicies.toArray(), [], null)
 }
 
+// Loans WITH their installments paid worked out from the payments recorded against them (src/lib/loans.js).
+// Every page reads loans through this hook, never straight from the table.
 export function useLoans() {
-  return useLiveQuery(() => db.loans.toArray(), [], null)
+  return useLiveQuery(() => loadDerivedLoans(), [], null)
+}
+
+// Money you expect (loans you lent, expected bonuses), newest first. See src/lib/receivables.js.
+export function useReceivables() {
+  return useLiveQuery(() => db.receivables.orderBy('id').reverse().toArray(), [], null)
 }
 
 export function useRules() {
@@ -47,9 +56,10 @@ export function useMeta(key, fallback = null) {
 // ---- Category colors (stable per category name) ----
 
 const CHART_VARS = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6', '--chart-7', '--chart-8']
-// Hex equivalents of the --chart-* CSS variables, for libraries (Recharts) that
-// render colors into SVG where CSS variables are less reliable.
-export const CHART_HEX = ['#16a394', '#1d4e7a', '#e0a52b', '#c0607a', '#5b8a72', '#8a6bb0', '#d07a45', '#4a9bc2']
+// Hex equivalents of the --chart-* CSS variables (light and dark sets live in
+// lib/theme.js), for libraries (Recharts) that render colors into SVG where CSS
+// variables are less reliable. Pages that draw charts call useChartPalette()
+// so they redraw when the theme changes.
 
 function hashIndex(name) {
   let h = 0
@@ -63,7 +73,7 @@ export function categoryColor(name) {
 }
 
 export function categoryHex(name) {
-  return CHART_HEX[hashIndex(name)]
+  return chartPalette(getResolvedTheme()).categories[hashIndex(name)]
 }
 
 // ---- Toast notifications ----
