@@ -430,3 +430,13 @@ The sentence under the "Receipt Inbox" title wrapped onto two lines because ever
 - **Import ZIP** is now a primary (teal) button, like "Choose pictures", as the owner asked. `DESIGN.md` keeps teal for one main action per screen; this is a deliberate exception on this tab.
 - **Evidence.** `src/test/inboxSizes.test.js` updated first (4 checks failed). `npm run verify` (clean copy): build OK, bundle scan clean, 853 / 853. Browser at 1280px: tabs, all four badges and both buttons measure 32px; both buttons have the same teal fill. At 375px: tabs and badges 40px, no sideways scroll.
 - **NOT RUN:** a real phone; later import steps (mapping, review, done) were not reached in the browser, though they use the same row.
+
+## Deployed to production (2026-12-16)
+
+Build of `78c8f90` published to `gh-pages` as `2220351` (was `d470659`), live at https://mromanil0310.github.io/pesolens/. PR #2 is open, not merged.
+
+- **Before publishing:** `npm run verify` on a clean export of `78c8f90`: build OK, bundle scan clean, 853 / 853. Upgrade rehearsal in a real browser on a local origin: the previously live build (`c0685a4`, DB v5) with sample data plus two non-sample accounts and two loans, then the new build over it. v5 → v6 → v7 both `ok`; transactions and accounts identical; balances, net position, available and owed unchanged; loans still 4 and 7 installments paid.
+- **Rollback rehearsed:** putting the `c0685a4` build back over the upgraded database opened it and showed the same figures. Rollback = revert `gh-pages` to `d470659`.
+- **After publishing:** all 20 live files match the tested build byte for byte; `.mjs` served as `text/javascript`.
+- **The upgrade does not wait for "Reload":** the page is fetched network-first, so the new code and the database upgrade run on a user's next online visit.
+- **NOT RUN:** the live page was not opened as an app in a browser (the in-app browser holds non-sample records for that address, left un-upgraded); a physical phone; a real user's database.
