@@ -5,7 +5,7 @@ import { useAccounts, useTransactions, useToast } from '../state/store.jsx'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { formatPeso } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
-import { Modal, Button, EmptyState, Badge } from './ui.jsx'
+import { Modal, Button, EmptyState, Badge, Peso } from './ui.jsx'
 
 /**
  * Transfer reconciliation. Shows SUGGESTED pairs of money-out / money-in across
@@ -73,7 +73,7 @@ export default function TransferReconcile({ onClose }) {
                     <div className="muted">{p.out.description}</div>
                   </td>
                   <td className="small nowrap">{formatDate(p.out.date)}{p.dayGap > 0 ? ` → ${formatDate(p.in.date)}` : ''}</td>
-                  <td className="col-amt amt">{formatPeso(Math.abs(p.out.amount))}</td>
+                  <td className="col-amt amt"><Peso text={formatPeso(Math.abs(p.out.amount))} /></td>
                   <td><Badge tone={p.confidence >= 0.8 ? 'good' : ''}>{Math.round(p.confidence * 100)}%</Badge></td>
                   <td className="nowrap" style={{ textAlign: 'right' }}>
                     <Button size="sm" variant="primary" onClick={() => confirm(p)}><Check size={14} /> Confirm</Button>{' '}

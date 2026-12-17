@@ -15,7 +15,7 @@ import { formatDate, todayISO } from '../lib/format.js'
 import { deriveType } from '../lib/categorize.js'
 import { ruleKeyFor, planBulkCategory } from '../lib/bulkCategory.js'
 import { applyBulkCategory } from '../db/bulkCategory.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, CatDot } from '../components/ui.jsx'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, CatDot, Peso } from '../components/ui.jsx'
 import { amountTone } from '../lib/analytics.js'
 
 const PAGE = 40
@@ -255,7 +255,7 @@ export default function Transactions() {
                         </td>
                         <td className="small muted nowrap">{accountName.get(t.accountId) || '—'}</td>
                         <td className="col-amt">
-                          <span className={`amt ${amountTone(t)}`}>{formatPeso(t.amount, { sign: true })}</span>
+                          <span className={`amt ${amountTone(t)}`}><Peso text={formatPeso(t.amount, { sign: true })} /></span>
                         </td>
                         <td className="nowrap" style={{ textAlign: 'right' }}>
                           <button className="icon-btn" onClick={() => openEditor(t)} aria-label="Edit"><Pencil size={16} /></button>
@@ -304,7 +304,7 @@ function TxnItem({ t, selected, onToggle, onEdit, accountLabel }) {
       <button type="button" className="item-main" onClick={onEdit} aria-label={`Edit ${t.description}`}>
         <span className="item-top">
           <span className="item-title">{t.description}</span>
-          <span className={`amt ${amountTone(t)}`}>{formatPeso(t.amount, { sign: true })}</span>
+          <span className={`amt ${amountTone(t)}`}><Peso text={formatPeso(t.amount, { sign: true })} /></span>
         </span>
         <span className="item-meta">{formatDate(t.date)} · {accountLabel}</span>
         <span className="item-tags">

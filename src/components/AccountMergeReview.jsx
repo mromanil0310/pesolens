@@ -6,7 +6,7 @@ import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from
 import { formatPeso } from '../lib/money.js'
 import { ACCOUNT_TYPES, addDismissedGroup } from '../db/db.js'
 import { accountBalance, groupByAccount, isLiability } from '../lib/ledger.js'
-import { Modal, Button, EmptyState, Card } from './ui.jsx'
+import { Modal, Button, EmptyState, Card, Peso } from './ui.jsx'
 
 /**
  * Account-merge review. Shows groups of accounts that look like the same
@@ -94,7 +94,7 @@ export default function AccountMergeReview({ onClose }) {
                         <td className="small">{a.name}{a.isSample ? <span className="muted"> · Sample</span> : null}</td>
                         <td className="small muted">{a.institution || ACCOUNT_TYPES.find((t) => t.value === a.type)?.label}</td>
                         <td className="small" style={{ textAlign: 'right' }}>{(txnsByAccount.get(a.id) || []).length}</td>
-                        <td className="col-amt amt">{formatPeso(accountBalance(a, txnsByAccount.get(a.id) || []))}</td>
+                        <td className="col-amt amt"><Peso text={formatPeso(accountBalance(a, txnsByAccount.get(a.id) || []))} /></td>
                       </tr>
                     ))}
                   </tbody>

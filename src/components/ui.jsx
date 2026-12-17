@@ -1,9 +1,10 @@
 import { useEffect, useId, isValidElement, cloneElement } from 'react'
 import { X } from 'lucide-react'
+import { splitPeso } from '../lib/money.js'
 
-export function Card({ title, action, children, className = '', ...rest }) {
+export function Card({ title, action, children, className = '', flat = false, ...rest }) {
   return (
-    <div className={`card ${className}`} {...rest}>
+    <div className={`card ${flat ? 'flat ' : ''}${className}`.trim()} {...rest}>
       {(title || action) && (
         <div className="card-title">
           {title ? <h2>{title}</h2> : <span />}
@@ -28,6 +29,9 @@ export function ChartFrame({ label, summary, children, ...rest }) {
   )
 }
 
+// Past this many characters a figure has shrunk to fit its box, and 0.6em of it would be under 12px: show it whole.
+const RECEDE_MAX_CHARS = 13
+
 /**
  * A peso amount in a stat card or summary strip. It never wraps and never breaks inside the number: the style shrinks it
  * to its own box by the length of the text, so ₱99,999,999,999.99 fits where ₱1,500.00 is full size.
@@ -36,7 +40,19 @@ export function ChartFrame({ label, summary, children, ...rest }) {
 export function Figure({ text, tone = '', color }) {
   const style = { '--chars': text.length }
   if (color) style.color = color
-  return <span className="figure"><span className={`value ${tone}`.trim()} style={style}>{text}</span></span>
+  const tinted = tone || color ? ' tinted' : ''
+  return <span className="figure"><span className={`value ${tone}${tinted}`.trim()} style={style}><Peso text={text} plain={text.length > RECEDE_MAX_CHARS} /></span></span>
+}
+
+/**
+ * The Peso Figure: the pesos lead; the peso sign and the centavos are smaller, lighter and (for a neutral figure)
+ * muted. The text is the same one formatPeso gives, in the same order, so copying or reading it aloud is unchanged.
+ * Anything that is not a plain peso amount (a dash, "12 items") is shown as it is.
+ */
+export function Peso({ text, plain = false }) {
+  const p = plain ? null : splitPeso(text)
+  if (!p) return text
+  return <>{p.sign}<span className="cur">{p.symbol}</span>{p.whole}{p.cents && <span className="cents">{p.cents}</span>}</>
 }
 
 export function Stat({ label, value, icon, delta, valueClass = '' }) {

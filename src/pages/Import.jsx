@@ -9,7 +9,7 @@ import { IMPORT_SOURCE_KEY, rememberSource, initialSource, accountFor } from '..
 import { prepareImport, commitImport } from '../db/importService.js'
 import { formatPeso } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
-import { Card, Button, Field, EmptyState, Badge, Spinner } from '../components/ui.jsx'
+import { Card, Button, Field, EmptyState, Badge, Spinner, Peso } from '../components/ui.jsx'
 import { useNavigate } from 'react-router-dom'
 import { amountTone } from '../lib/analytics.js'
 import { applyCategory, categoryChoices } from '../lib/categorize.js'
@@ -306,7 +306,7 @@ function MappingStep({ parsed, mapping, setMapping, onBack, onNext, busy, instit
                 <tr key={i}>
                   <td className="small nowrap">{r.date ? formatDate(r.date) : <span style={{ color: 'var(--danger)' }}>—</span>}</td>
                   <td className="small">{r.description}</td>
-                  <td className={`col-amt amt ${amountTone(r)}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
+                  <td className={`col-amt amt ${amountTone(r)}`}>{r.amount ? <Peso text={formatPeso(r.amount, { sign: true })} /> : '—'}</td>
                   <td>{r.valid ? <Badge tone="good"><Check size={12} /> OK</Badge> : <Badge tone="warn">{r.error}</Badge>}</td>
                 </tr>
               ))}
@@ -376,7 +376,7 @@ function ReviewStep({ prepared, selected, setSelected, onCategory, onBack, onCon
                         </select>
                       ) : r.category}
                   </td>
-                  <td className={`col-amt amt ${amountTone(r)}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
+                  <td className={`col-amt amt ${amountTone(r)}`}>{r.amount ? <Peso text={formatPeso(r.amount, { sign: true })} /> : '—'}</td>
                   <td>
                     {!r.valid ? <Badge tone="warn">{r.error}</Badge>
                       : r.duplicate ? <Badge>Duplicate</Badge>

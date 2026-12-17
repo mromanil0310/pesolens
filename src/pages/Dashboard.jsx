@@ -11,18 +11,18 @@ import {
 import { useChartPalette } from '../state/useTheme.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
 import {
-  totalIncome, totalExpenses, netCashFlow, savingsRate, inMonth, spendingByCategory,
+  totalIncome, totalExpenses, netCashFlow, inMonth, spendingByCategory,
   monthlyTrend, availableMonths, buildInsights, amountTone,
 } from '../lib/analytics.js'
 import { findTransferCandidates } from '../lib/transfers.js'
 import { formatPeso, formatPesoCompact, formatPesoFit } from '../lib/money.js'
 import { movementLabel } from '../lib/receivables.js'
 import { formatDate, currentMonthKey, formatMonth, addMonths, monthPhrase, previousMonthLabel } from '../lib/format.js'
-import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame, Figure } from '../components/ui.jsx'
+import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame, Figure, Peso } from '../components/ui.jsx'
 import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
 import {
   topCategories, DASHBOARD_TOP_CATEGORIES, balanceAsOf, netPositionAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
-  spendingTrend, trendLabel,
+  spendingTrend, trendLabel, monthVerdict,
 } from '../lib/dashboardFigures.js'
 import { transactionsLink } from '../lib/txnFilters.js'
 import { reportsLink, resolveMonth } from '../lib/monthLinks.js'
@@ -59,7 +59,6 @@ export default function Dashboard() {
   const income = totalIncome(monthTx)
   const expenses = totalExpenses(monthTx)
   const net = netCashFlow(monthTx)
-  const rate = savingsRate(monthTx)
   const prevExpenses = totalExpenses(prevTx)
 
   // Money you hold at the end of the month being viewed (not always "today").
@@ -112,11 +111,11 @@ export default function Dashboard() {
           )}
 
           {/* This month at a glance: the net result leads, the pieces sit beside it */}
-          <div className="card summary mb">
+          <div className="card summary hero mb">
             <div className="lead">
               <span className="label">Net {monthPhrase(activeMonth)}</span>
               <Figure text={formatPeso(net, { sign: true })} tone={net >= 0 ? 'pos' : 'neg'} />
-              <span className="note">Savings rate {rate}%</span>
+              <span className="note">{monthVerdict({ income, expenses })}</span>
             </div>
             <div>
               <span className="label"><span className="metric-icon in"><TrendingUp size={15} /></span> Money In</span>
@@ -202,7 +201,7 @@ export default function Dashboard() {
 
           <div className="grid cols-2">
             {/* Recent transactions */}
-            <Card title={isCurrentMonth ? 'Recent activity' : `Activity in ${formatMonth(activeMonth)}`}
+            <Card flat title={isCurrentMonth ? 'Recent activity' : `Activity in ${formatMonth(activeMonth)}`}
               action={<Link className="small" to={transactionsLink({ from: `${activeMonth}-01`, to: monthEndISO(activeMonth) })}>See all</Link>}>
               {recent.length === 0 && <EmptyState title={`No activity in ${formatMonth(activeMonth)}`} />}
               {recent.map((t) => (
@@ -211,13 +210,13 @@ export default function Dashboard() {
                     <div className="row-title t-ui">{t.description}</div>
                     <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? (movementLabel(t) || 'Transfer') : t.category}</div>
                   </div>
-                  <span className={`amt ${amountTone(t)}`}>{formatPeso(t.amount, { sign: true })}</span>
+                  <span className={`amt ${amountTone(t)}`}><Peso text={formatPeso(t.amount, { sign: true })} /></span>
                 </div>
               ))}
             </Card>
 
             {/* Insights */}
-            <Card title={<span className="row" style={{ gap: 7 }}><Lightbulb size={16} color="var(--chart-3)" /> Helpful insights</span>}>
+            <Card flat title={<span className="row" style={{ gap: 7 }}><Lightbulb size={16} color="var(--chart-3)" /> Helpful insights</span>}>
               {insights.length === 0 ? (
                 <p className="muted small">Import more transactions to unlock insights about your spending.</p>
               ) : (
