@@ -25,6 +25,7 @@ import QuickAdd from './pages/mobile/QuickAdd.jsx'
 import Today from './pages/mobile/Today.jsx'
 import MobileSettings from './pages/mobile/MobileSettings.jsx'
 import ModeSetup from './components/ModeSetup.jsx'
+import { useReminderTicker } from './components/RecordReminder.jsx'
 import { getMeta } from './db/db.js'
 import { MODE_KEY } from './lib/deviceMode.js'
 
@@ -70,6 +71,7 @@ export default function App() {
   const { pathname } = useLocation()
   // undefined while loading, '' when the user hasn't chosen yet.
   const mode = useLiveQuery(() => getMeta(MODE_KEY, ''), [])
+  useReminderTicker() // raises the "time to record" pop-up while the app is open (only if the user turned it on)
 
   if (mode === undefined) return null
   if (!mode) return <ModeSetup />

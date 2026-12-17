@@ -14,6 +14,7 @@ import { loadSampleData } from '../db/seed.js'
 import { createBackup, readBackup, restoreBackup } from '../lib/backup.js'
 import ModeCard from '../components/ModeCard.jsx'
 import InstallHelp from '../components/InstallHelp.jsx'
+import ReminderSettings from '../components/ReminderSettings.jsx'
 import { undoImportBatch } from '../db/importService.js'
 import { exportTransactionsCSV, exportTransactionsExcel, downloadBlob } from '../lib/exportData.js'
 import { formatDate } from '../lib/format.js'
@@ -100,6 +101,7 @@ export default function Settings() {
       </Card>
 
       <ModeCard mode="desktop" />
+      <ReminderSettings />
       <InstallHelp />
 
       {/* Sample data */}
