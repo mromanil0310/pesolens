@@ -14,10 +14,10 @@ import {
   monthlyTrend, availableMonths, buildInsights, amountTone,
 } from '../lib/analytics.js'
 import { findTransferCandidates } from '../lib/transfers.js'
-import { formatPeso, formatPesoCompact } from '../lib/money.js'
+import { formatPeso, formatPesoCompact, formatPesoFit } from '../lib/money.js'
 import { movementLabel } from '../lib/receivables.js'
 import { formatDate, currentMonthKey, formatMonth, addMonths, monthPhrase, previousMonthLabel } from '../lib/format.js'
-import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
+import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame, Figure } from '../components/ui.jsx'
 import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
 import {
   topCategories, DASHBOARD_TOP_CATEGORIES, balanceAsOf, netPositionAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
@@ -28,11 +28,6 @@ import { reportsLink, resolveMonth } from '../lib/monthLinks.js'
 import { tipStyle, CHART_TEXT } from '../lib/chartStyle.js'
 import { categoryColor } from '../state/store.jsx'
 import OnboardingTour from '../components/Onboarding.jsx'
-
-/** One amount in the summary strip. It never wraps: the style shrinks it to its box by the length of the text. */
-function SummaryFigure({ text, tone = '' }) {
-  return <span className="figure"><span className={`value ${tone}`} style={{ '--chars': text.length }}>{text}</span></span>
-}
 
 export default function Dashboard() {
   const accounts = useAccounts()
@@ -118,26 +113,26 @@ export default function Dashboard() {
           <div className="card summary mb">
             <div className="lead">
               <span className="label">Net {monthPhrase(activeMonth)}</span>
-              <SummaryFigure text={formatPeso(net, { sign: true })} tone={net >= 0 ? 'pos' : 'neg'} />
+              <Figure text={formatPeso(net, { sign: true })} tone={net >= 0 ? 'pos' : 'neg'} />
               <span className="note">Savings rate {rate}%</span>
             </div>
             <div>
               <span className="label"><span className="metric-icon in"><TrendingUp size={15} /></span> Money In</span>
-              <SummaryFigure text={formatPeso(income)} />
+              <Figure text={formatPeso(income)} />
             </div>
             <div>
               <span className="label"><span className="metric-icon out"><TrendingDown size={15} /></span> Money Out</span>
-              <SummaryFigure text={formatPeso(expenses)} />
+              <Figure text={formatPeso(expenses)} />
               {spendTrend && <span className={`delta ${spendTrend.direction}`}>{trendLabel(spendTrend, previousMonthLabel(activeMonth))}</span>}
             </div>
             <div>
               <span className="label"><span className="metric-icon"><PiggyBank size={15} /></span> Available balance</span>
-              <SummaryFigure text={formatPeso(available)} />
+              <Figure text={formatPeso(available)} />
               {!isCurrentMonth && <span className="note">As of {formatDate(monthEndISO(activeMonth))}</span>}
             </div>
             <div>
               <span className="label"><span className="metric-icon"><Scale size={15} /></span> Net position</span>
-              <SummaryFigure text={formatPeso(position.net)} tone={position.net < 0 ? 'neg' : ''} />
+              <Figure text={formatPeso(position.net)} tone={position.net < 0 ? 'neg' : ''} />
               <span className="note">{position.owed > 0 ? `After ${formatPeso(position.owed)} owed` : 'Nothing owed'}</span>
             </div>
           </div>
@@ -160,7 +155,7 @@ export default function Dashboard() {
                     </ResponsiveContainer>
                     <div className="donut-total" aria-hidden="true">
                       <span className="small muted">Money Out</span>
-                      <b>{formatPeso(expenses, { decimals: 0 })}</b>
+                      <b>{formatPesoFit(expenses)}</b>
                     </div>
                   </ChartFrame>
                   <div style={{ flex: 1, minWidth: 180 }}>

@@ -246,8 +246,12 @@ h2.card-title { letter-spacing: normal; }
 .stat { display: flex; flex-direction: column; gap: 6px; }
 .stat .label { font-size: var(--fs-caption); color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .stat .value { font-size: var(--fs-value); font-weight: 700; color: var(--heading); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.value.sm { font-size: var(--fs-value); font-weight: var(--fw-bold); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.value.sm { font-size: var(--fs-value); font-weight: var(--fw-bold); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row.wrap > .value.sm { margin-left: auto; }
 .stat .delta { font-size: var(--fs-caption); font-weight: 600; }
+/* A peso figure never wraps or breaks inside the number; it shrinks to its card by the length of the amount (up to ₱99,999,999,999.99). */
+.stat .figure { container-type: inline-size; }
+.stat .figure .value { display: block; line-height: 1.2; white-space: nowrap; overflow-wrap: normal; font-size: min(var(--fs-value), calc(100cqi / (var(--chars, 12) * 0.6))); }
 .delta.up { color: var(--warn); }
 .delta.down { color: var(--good); }
 .delta.flat, .delta.same { color: var(--muted); }
@@ -301,6 +305,8 @@ table.data tr:hover td { background: var(--surface-2); }
 .amt.in { color: var(--good); }
 .amt.out { color: var(--ink); }
 .amt.moved { color: var(--ink-soft); }
+/* Amount columns reserve room for 11 digits and 2 decimals, so a bigger amount never moves its neighbours. */
+.col-amt { text-align: right; white-space: nowrap; min-width: 19ch; }
 
 /* ---- Badges / pills ---- */
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-caption); font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); white-space: nowrap; }

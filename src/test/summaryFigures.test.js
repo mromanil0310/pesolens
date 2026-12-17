@@ -7,13 +7,14 @@ import { expect } from '../testkit/expect.js'
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 const page = read('../pages/Dashboard.jsx')
+const ui = read('../components/ui.jsx')
 const css = read('../styles/global.css')
 const fit = 'calc(100cqi / (var(--chars, 12) * 0.6))'
 
 describe('the summary strip figures', () => {
   it('all five are drawn by the one component that tells the style how long the amount is', () => {
-    expect(page.split('<SummaryFigure ').length - 1).toBe(5)
-    expect(page.includes("style={{ '--chars': text.length }}")).toBe(true)
+    expect(page.split('<Figure ').length - 1).toBe(5)
+    expect(ui.includes("const style = { '--chars': text.length }")).toBe(true)
   })
 
   it('never wrap, and size to their own box up to the usual size', () => {
@@ -26,6 +27,6 @@ describe('the summary strip figures', () => {
   it('put labels, amounts and notes on shared rows, so the cells line up', () => {
     const cell = css.split('\n').find((l) => l.startsWith('.summary > div {'))
     expect(cell.includes('grid-row: span 3; grid-template-rows: subgrid;')).toBe(true)
-    expect(page.includes('<span className="figure">')).toBe(true)
+    expect(ui.includes('<span className="figure">')).toBe(true)
   })
 })

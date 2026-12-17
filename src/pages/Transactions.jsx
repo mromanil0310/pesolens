@@ -235,7 +235,7 @@ export default function Transactions() {
                 <table className="data">
                   <thead>
                     <tr>
-                      <th style={{ width: 34 }}><input type="checkbox" className="sel-box" checked={allVisibleTicked} onChange={toggleVisible} aria-label="Select all shown" /></th><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th style={{ textAlign: 'right' }}>Amount</th><th></th>
+                      <th style={{ width: 34 }}><input type="checkbox" className="sel-box" checked={allVisibleTicked} onChange={toggleVisible} aria-label="Select all shown" /></th><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th className="col-amt">Amount</th><th></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -254,7 +254,7 @@ export default function Transactions() {
                             : <span className="row" style={{ gap: 7 }}><CatDot color={categoryColor(t.category)} /><span className="small">{t.category}</span></span>}
                         </td>
                         <td className="small muted nowrap">{accountName.get(t.accountId) || '—'}</td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td className="col-amt">
                           <span className={`amt ${amountTone(t)}`}>{formatPeso(t.amount, { sign: true })}</span>
                         </td>
                         <td className="nowrap" style={{ textAlign: 'right' }}>

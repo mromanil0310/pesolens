@@ -7,7 +7,7 @@ import { summarizeDay } from '../../lib/quickAdd.js'
 import { useAccounts, useTransactions, useToast } from '../../state/store.jsx'
 import { formatPeso } from '../../lib/money.js'
 import { formatDate, todayISO, addDaysISO } from '../../lib/format.js'
-import { Card, Button, Modal, EmptyState, Spinner, Badge, CatDot } from '../../components/ui.jsx'
+import { Card, Button, Modal, EmptyState, Spinner, Badge, CatDot, Figure } from '../../components/ui.jsx'
 import { categoryColor } from '../../state/store.jsx'
 import { amountTone } from '../../lib/analytics.js'
 
@@ -45,7 +45,7 @@ export default function Today() {
       </div>
 
       <div className="grid cols-2 mb">
-        <div className="card stat"><span className="label">Spent</span><span className="value">{formatPeso(summary.total)}</span></div>
+        <div className="card stat"><span className="label">Spent</span><Figure text={formatPeso(summary.total)} /></div>
         <div className="card stat"><span className="label">Expenses</span><span className="value">{summary.count}</span></div>
       </div>
 

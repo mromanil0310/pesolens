@@ -69,13 +69,24 @@ export function formatPeso(centavos, { sign = false, decimals = 2 } = {}) {
   return formatted
 }
 
-/** Compact peso label for axes, e.g. ₱1.5k, ₱2.3M. */
+/** Compact peso label for axes, e.g. ₱1.5k, ₱2.3M, ₱100.0B. */
 export function formatPesoCompact(centavos) {
   const value = Math.abs((centavos || 0) / 100)
   const neg = centavos < 0 ? '-' : ''
+  if (value >= 1_000_000_000_000) return `${neg}₱${(value / 1_000_000_000_000).toFixed(1)}T`
+  if (value >= 1_000_000_000) return `${neg}₱${(value / 1_000_000_000).toFixed(1)}B`
   if (value >= 1_000_000) return `${neg}₱${(value / 1_000_000).toFixed(1)}M`
   if (value >= 1_000) return `${neg}₱${(value / 1_000).toFixed(1)}k`
   return `${neg}₱${value.toFixed(0)}`
+}
+
+/**
+ * Whole pesos when that fits in `maxChars` characters (the hole of a donut chart), otherwise the compact label.
+ * The exact amount is always shown elsewhere on the page.
+ */
+export function formatPesoFit(centavos, maxChars = 9) {
+  const whole = formatPeso(centavos, { decimals: 0 })
+  return whole.length <= maxChars ? whole : formatPesoCompact(centavos)
 }
 
 /** Sum a list of centavo integers safely. */

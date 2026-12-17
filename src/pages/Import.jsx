@@ -300,13 +300,13 @@ function MappingStep({ parsed, mapping, setMapping, onBack, onNext, busy, instit
         <h2 style={{ padding: '14px 18px 0' }} className="card-title">Preview ({okCount} of {previewRows.length} rows read correctly)</h2>
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Date</th><th>Description</th><th style={{ textAlign: 'right' }}>Amount</th><th>Status</th></tr></thead>
+            <thead><tr><th>Date</th><th>Description</th><th className="col-amt">Amount</th><th>Status</th></tr></thead>
             <tbody>
               {previewRows.map((r, i) => (
                 <tr key={i}>
                   <td className="small nowrap">{r.date ? formatDate(r.date) : <span style={{ color: 'var(--danger)' }}>—</span>}</td>
                   <td className="small">{r.description}</td>
-                  <td style={{ textAlign: 'right' }} className={`amt ${amountTone(r)}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
+                  <td className={`col-amt amt ${amountTone(r)}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
                   <td>{r.valid ? <Badge tone="good"><Check size={12} /> OK</Badge> : <Badge tone="warn">{r.error}</Badge>}</td>
                 </tr>
               ))}
@@ -359,7 +359,7 @@ function ReviewStep({ prepared, selected, setSelected, onCategory, onBack, onCon
             <thead>
               <tr>
                 <th><input type="checkbox" style={{ width: 'auto' }} checked={selected.size > 0 && selected.size === stats.valid} onChange={(e) => toggleAll(e.target.checked)} /></th>
-                <th>Date</th><th>Description</th><th>Category</th><th style={{ textAlign: 'right' }}>Amount</th><th>Status</th>
+                <th>Date</th><th>Description</th><th>Category</th><th className="col-amt">Amount</th><th>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -376,7 +376,7 @@ function ReviewStep({ prepared, selected, setSelected, onCategory, onBack, onCon
                         </select>
                       ) : r.category}
                   </td>
-                  <td style={{ textAlign: 'right' }} className={`amt ${amountTone(r)}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
+                  <td className={`col-amt amt ${amountTone(r)}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
                   <td>
                     {!r.valid ? <Badge tone="warn">{r.error}</Badge>
                       : r.duplicate ? <Badge>Duplicate</Badge>

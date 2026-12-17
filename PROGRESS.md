@@ -464,3 +464,10 @@ Open:
 A large net result broke into "+" and the amount. All five figures in the strip are now `nowrap` and size to their own box (container query units), up to the usual 34px / 20px. `typeScale.test.js` allows that one form; DESIGN.md records it.
 
 The strip's cells share label, amount and note rows (CSS subgrid), so they line up. Checked at 1440, 1100 and 375px.
+
+## Amounts up to 11 digits and 2 decimals (on ux/assessment-fixes, not deployed)
+
+₱99,999,999,999.99 (and its sum on summary cards) no longer wraps, clips or pushes a neighbour. Peso figures in stat cards and the Dashboard strip go through one `Figure` component and shrink to their box. Amount columns (Transactions, Import, transfer / duplicate / merge reviews) use `.col-amt`, which reserves 19ch, right-aligned. Per-account and per-budget amounts stay in one piece and drop to their own line on a phone. Checked in a browser at 375, 820 and 1280px with maximum amounts in every store. `bigAmounts.test.js` guards it.
+Not covered: amounts in the chart axes and tooltips; totals that run past 11 digits get smaller but stay on one line.
+Dashboard check (maximum amounts, 375 / 820 / 1280 / 1440px): the strip, categories, recent activity and insights held; the donut centre overflowed its hole and the chart axis showed "₱150000.0M". Both fixed: `formatPesoCompact` now goes to B and T, and the donut centre uses `formatPesoFit` (whole pesos while they fit, compact otherwise).
+

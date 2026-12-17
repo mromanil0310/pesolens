@@ -5,7 +5,7 @@ import { isLiability, balances, assetTotal, groupByAccount } from '../lib/ledger
 import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
 import { formatPeso } from '../lib/money.js'
 import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
-import { Card, Button, EmptyState, Spinner } from '../components/ui.jsx'
+import { Card, Button, EmptyState, Spinner, Figure } from '../components/ui.jsx'
 import AccountModal from '../components/AccountModal.jsx'
 import AccountMergeReview from '../components/AccountMergeReview.jsx'
 
@@ -64,7 +64,7 @@ export default function Accounts() {
       ) : (
         <>
           <div className="grid cols-3 mb">
-            <Card className="stat"><span className="label">Available (cash, wallets &amp; savings)</span><span className="value">{formatPeso(totalAssets)}</span></Card>
+            <Card className="stat"><span className="label">Available (cash, wallets &amp; savings)</span><Figure text={formatPeso(totalAssets)} /></Card>
           </div>
           <AccountList title="Cash, wallets & savings" list={list} onEdit={setEditing} />
         </>
@@ -101,7 +101,7 @@ function AccountList({ title, list, onEdit }) {
               <button className="icon-btn" onClick={() => onEdit(a)} aria-label={`Edit ${a.name}`}><Pencil size={17} /></button>
             </div>
             <div className="divider" />
-            <div className="row between">
+            <div className="row between wrap">
               <span className="muted small">Current balance</span>
               <span className="value sm" style={{ color: 'var(--heading)' }}>{formatPeso(a.balance)}</span>
             </div>

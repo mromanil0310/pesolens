@@ -10,7 +10,7 @@ import { formatPeso } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
 import { accountBalance, groupByAccount } from '../lib/ledger.js'
 import { buildDueItems, withinHorizon, dueHorizon, nextDueByKind, summarizeDues, calendarGroups, KIND_LABEL, KINDS, KIND_SUBSCRIPTION, KIND_INSURANCE, KIND_CARD, KIND_LOAN } from '../lib/dues.js'
-import { Card, Button, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { Card, Button, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
 
@@ -84,10 +84,10 @@ export default function Dues() {
       </div>
 
       <div className="grid cols-4 mb">
-        <Card className="stat"><span className="label">Overdue</span><span className="value" style={{ color: summary.overdue.amount ? 'var(--danger)' : undefined }}>{formatPeso(summary.overdue.amount)}</span><span className="small muted">{summary.overdue.count} due{summary.overdue.count === 1 ? '' : 's'}</span></Card>
-        <Card className="stat"><span className="label">Due this month</span><span className="value">{formatPeso(summary.thisMonth.remaining)}</span><span className="small muted">{summary.thisMonth.paid > 0 ? `${formatPeso(summary.thisMonth.paid)} of ${formatPeso(summary.thisMonth.total)} paid` : `${summary.thisMonth.count} due${summary.thisMonth.count === 1 ? '' : 's'}`}</span></Card>
-        <Card className="stat"><span className="label">Coming up</span><span className="value">{formatPeso(summary.upcoming.amount)}</span><span className="small muted">{summary.upcoming.count} due{summary.upcoming.count === 1 ? '' : 's'}</span></Card>
-        <Card className="stat"><span className="label">Total outstanding</span><span className="value">{formatPeso(summary.outstanding)}</span><span className="small muted">overdue plus this month</span></Card>
+        <Card className="stat"><span className="label">Overdue</span><Figure text={formatPeso(summary.overdue.amount)} color={summary.overdue.amount ? 'var(--danger)' : undefined} /><span className="small muted">{summary.overdue.count} due{summary.overdue.count === 1 ? '' : 's'}</span></Card>
+        <Card className="stat"><span className="label">Due this month</span><Figure text={formatPeso(summary.thisMonth.remaining)} /><span className="small muted">{summary.thisMonth.paid > 0 ? `${formatPeso(summary.thisMonth.paid)} of ${formatPeso(summary.thisMonth.total)} paid` : `${summary.thisMonth.count} due${summary.thisMonth.count === 1 ? '' : 's'}`}</span></Card>
+        <Card className="stat"><span className="label">Coming up</span><Figure text={formatPeso(summary.upcoming.amount)} /><span className="small muted">{summary.upcoming.count} due{summary.upcoming.count === 1 ? '' : 's'}</span></Card>
+        <Card className="stat"><span className="label">Total outstanding</span><Figure text={formatPeso(summary.outstanding)} /><span className="small muted">overdue plus this month</span></Card>
       </div>
 
       {nothing ? (

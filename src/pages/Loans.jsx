@@ -11,7 +11,7 @@ import DuesTabs from '../components/DuesTabs.jsx'
 import AccountModal from '../components/AccountModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 
 // A debt that was added as an account (type "Loan / Debt") is no longer on Accounts, which holds only money you
 // have. It is listed here, with the other things you owe, and edited with the same form.
@@ -66,8 +66,8 @@ export default function Loans() {
 
       {rows.length > 0 && (
         <div className="grid cols-3 mb">
-          <div className="card stat"><span className="label">Total remaining</span><span className="value">{formatPeso(totalRemaining)}</span></div>
-          <div className="card stat"><span className="label">Due this month</span><span className="value">{formatPeso(monthlyDue)}</span></div>
+          <div className="card stat"><span className="label">Total remaining</span><Figure text={formatPeso(totalRemaining)} /></div>
+          <div className="card stat"><span className="label">Due this month</span><Figure text={formatPeso(monthlyDue)} /></div>
           <NeedsAttention count={needingAttention} singular="loan" />
         </div>
       )}
