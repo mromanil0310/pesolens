@@ -506,3 +506,7 @@ Report: `context/2026-12-17_Calculation-Reconciliation.md`. Four cross-page mism
 
 The count on Subscriptions, Insurance, Loans and Credit Cards used four rules. Insurance and Subscriptions counted the nearest due that was not paid, so a policy paid this month still showed 1 (its next premium, next month, was "not paid"), and a yearly plan due in August showed 1 now. Now one rule in `src/lib/dues.js`: `dueNeedsAttention` (still unpaid, and overdue or due this month; a card that owes counts while unpaid) and `attentionCount` (each subscription, policy, loan or card counted once). `src/test/attentionCount.test.js` (13). `npm run verify` clean copy: 981 / 981, bundle scan clean. Local sample data: Insurance 3 policies (AXA, Sun Life overdue, Maxicare; the car policy is paid), Subscriptions Nothing due, Loans 1 loan.
 
+## Deployed 2026-12-17: `main` at `e09ea43` as gh-pages `aa6c31b`
+
+Published by hand (no CI): clean export of `origin/main`, `npm run verify` there (build OK, bundle scan clean, 981 / 981), `dist/` copied over `gh-pages`, normal push. Live entry bundle `index-CYkUX7M7.js`, confirmed by curl of the static files at https://mromanil0310.github.io/pesolens/ (the app itself was not opened there). Contains PRs #6 (Peso Figure and three card tiers, four cross-page calculation fixes, "Needs attention" for this month only) and #7 (one-line subtitles). No database change, so no upgrade rehearsal. Rollback = revert `gh-pages` to `c0077ba`. Not verified on a physical phone.
+
