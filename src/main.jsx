@@ -9,6 +9,7 @@ import { db, getMeta, setMeta } from './db/db.js'
 import { backupBeforeUpgrade } from './db/migrationGate.js'
 import { defaultCategories } from './lib/categories.js'
 import { applyTheme } from './lib/theme.js'
+import { ensurePersistentStorage, hasRealRecords } from './lib/persistentStorage.js'
 import './styles/global.css'
 
 // Set light/dark before anything renders so there is no flash of the wrong theme.
@@ -32,7 +33,18 @@ async function bootstrap() {
   if (!installed) await setMeta('installedAt', new Date().toISOString())
 }
 
+// Once there is something to protect, ask the browser again (at most weekly) to keep the data. Best effort, in the
+// background: it never delays or breaks start-up.
+async function keepDataSafe() {
+  try {
+    const first = await db.transactions.filter((t) => !t.isSample).first() // one row is enough
+    if (!hasRealRecords(first ? [first] : [])) return
+    await ensurePersistentStorage({ storage: navigator.storage, meta: { get: (k) => getMeta(k), set: setMeta } })
+  } catch { /* best effort */ }
+}
+
 bootstrap().finally(() => {
+  keepDataSafe()
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <HashRouter>
