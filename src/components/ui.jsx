@@ -28,11 +28,22 @@ export function ChartFrame({ label, summary, children, ...rest }) {
   )
 }
 
+/**
+ * A peso amount in a stat card or summary strip. It never wraps and never breaks inside the number: the style shrinks it
+ * to its own box by the length of the text, so ₱99,999,999,999.99 fits where ₱1,500.00 is full size.
+ * `tone` is 'pos', 'neg' or empty; `color` overrides it with a theme colour.
+ */
+export function Figure({ text, tone = '', color }) {
+  const style = { '--chars': text.length }
+  if (color) style.color = color
+  return <span className="figure"><span className={`value ${tone}`.trim()} style={style}>{text}</span></span>
+}
+
 export function Stat({ label, value, icon, delta, valueClass = '' }) {
   return (
     <div className="card stat">
       <span className="label">{icon}{label}</span>
-      <span className={`value ${valueClass}`}>{value}</span>
+      <Figure text={String(value)} tone={valueClass} />
       {delta && <span className={`delta ${delta.dir}`}>{delta.text}</span>}
     </div>
   )

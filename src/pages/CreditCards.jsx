@@ -10,7 +10,7 @@ import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components
 import DuesTabs from '../components/DuesTabs.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 
 // Credit cards are liability accounts (db.accounts, type 'credit'). Loans, which run down by fixed installments, are
 // on their own page: a card's balance moves with use and is paid against a statement.
@@ -56,8 +56,8 @@ export default function CreditCards() {
 
       {cardRows.length > 0 && (
         <div className="grid cols-3 mb">
-          <div className="card stat"><span className="label">Total owed</span><span className="value">{formatPeso(cardsOwed)}</span></div>
-          <div className="card stat"><span className="label">Due this month</span><span className="value">{formatPeso(monthlyDue)}</span></div>
+          <div className="card stat"><span className="label">Total owed</span><Figure text={formatPeso(cardsOwed)} /></div>
+          <div className="card stat"><span className="label">Due this month</span><Figure text={formatPeso(monthlyDue)} /></div>
           <NeedsAttention count={needingAttention} singular="credit card" />
         </div>
       )}

@@ -80,7 +80,7 @@ export default function AccountMergeReview({ onClose }) {
               <div className="table-wrap">
                 <table className="data">
                   <thead>
-                    <tr><th>Keep</th><th>Name</th><th>Type</th><th style={{ textAlign: 'right' }}>Transactions</th><th style={{ textAlign: 'right' }}>Balance</th></tr>
+                    <tr><th>Keep</th><th>Name</th><th>Type</th><th style={{ textAlign: 'right' }}>Transactions</th><th className="col-amt">Balance</th></tr>
                   </thead>
                   <tbody>
                     {group.map((a) => (
@@ -94,7 +94,7 @@ export default function AccountMergeReview({ onClose }) {
                         <td className="small">{a.name}{a.isSample ? <span className="muted"> · Sample</span> : null}</td>
                         <td className="small muted">{a.institution || ACCOUNT_TYPES.find((t) => t.value === a.type)?.label}</td>
                         <td className="small" style={{ textAlign: 'right' }}>{(txnsByAccount.get(a.id) || []).length}</td>
-                        <td className="amt" style={{ textAlign: 'right' }}>{formatPeso(accountBalance(a, txnsByAccount.get(a.id) || []))}</td>
+                        <td className="col-amt amt">{formatPeso(accountBalance(a, txnsByAccount.get(a.id) || []))}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -1,4 +1,6 @@
 import Dexie from 'dexie'
+import { planSampleRemoval } from '../lib/sampleRemoval.js'
+import { unpairedFields } from '../lib/transfers.js'
 import { generateUid } from '../lib/identity.js'
 import { isLiability, accountBalance } from '../lib/ledger.js'
 import { runV6Gate, runV7Gate } from './migrationGate.js'
@@ -189,9 +191,23 @@ export function dedupeHash({ accountId, date, amount, description }) {
 // ---- Danger zone -----------------------------------------------------------
 
 /** Remove only sample/demo data, leaving the user's real records intact. */
+async function sampleRemovalPlan() {
+  const [accounts, transactions, subscriptions, policies, loans, receivables] = await Promise.all(
+    [db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, db.loans, db.receivables].map((t) => t.toArray()))
+  return planSampleRemoval({ accounts, transactions, subscriptions, policies, loans, receivables })
+}
+
+/** What "Remove sample data" would take, so the dialog can say so before the user agrees. */
+export function previewSampleRemoval() { return sampleRemovalPlan() }
+
 export async function clearSampleData() {
   await db.transaction('rw', db.accounts, db.transactions, db.subscriptions, db.insurancePolicies, db.loans, db.receivables, async () => {
-    await db.transactions.where('isSample').equals(1).delete()
+    const plan = await sampleRemovalPlan()
+    await db.transactions.bulkDelete(plan.deleteIds)
+    for (const t of plan.unpair) await db.transactions.update(t.id, unpairedFields(t))
+    for (const [table, ids] of Object.entries(plan.unlink)) {
+      for (const id of ids) await db[table].update(id, { accountId: null })
+    }
     await db.receivables.where('isSample').equals(1).delete()
     await db.subscriptions.where('isSample').equals(1).delete()
     await db.insurancePolicies.where('isSample').equals(1).delete()

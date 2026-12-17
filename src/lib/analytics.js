@@ -14,6 +14,12 @@ export function isTransfer(t) {
   return t.type === 'transfer' || !!t.transferGroupId
 }
 
+/** The colour class of an amount. Green is money coming in; moving your own money around is neither in nor out. */
+export function amountTone(t) {
+  if (isTransfer(t)) return 'moved'
+  return t.amount > 0 ? 'in' : 'out'
+}
+
 /** Money-in for the period, excluding transfers. Returns positive centavos. */
 export function totalIncome(txns) {
   return txns

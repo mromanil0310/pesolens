@@ -14,7 +14,7 @@ import {
 import {
   createLoanReceivable, collectLoan, createExpectedIncome, receiveIncome, cancelExpectedIncome, ReceivableError,
 } from '../db/receivableService.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 import { DueCard } from '../components/DueBits.jsx'
 
 const TONE = {
@@ -71,10 +71,10 @@ export default function Receivables() {
       )}
 
       <div className="grid cols-4 mb">
-        <Card className="stat"><span className="label">Total you are owed</span><span className="value">{formatPeso(summary.totalOutstanding)}</span></Card>
-        <Card className="stat"><span className="label">Expected income</span><span className="value">{formatPeso(summary.expectedIncome)}</span></Card>
-        <Card className="stat"><span className="label">Pending collections</span><span className="value">{formatPeso(summary.pending.amount)}</span><span className="small muted">{summary.pending.count} loan{summary.pending.count === 1 ? '' : 's'}</span></Card>
-        <Card className="stat"><span className="label">Overdue collections</span><span className="value">{formatPeso(summary.overdue.amount)}</span><span className="small muted">{summary.overdue.count} loan{summary.overdue.count === 1 ? '' : 's'}</span></Card>
+        <Card className="stat"><span className="label">Total you are owed</span><Figure text={formatPeso(summary.totalOutstanding)} /></Card>
+        <Card className="stat"><span className="label">Expected income</span><Figure text={formatPeso(summary.expectedIncome)} /></Card>
+        <Card className="stat"><span className="label">Pending collections</span><Figure text={formatPeso(summary.pending.amount)} /><span className="small muted">{summary.pending.count} loan{summary.pending.count === 1 ? '' : 's'}</span></Card>
+        <Card className="stat"><span className="label">Overdue collections</span><Figure text={formatPeso(summary.overdue.amount)} /><span className="small muted">{summary.overdue.count} loan{summary.overdue.count === 1 ? '' : 's'}</span></Card>
       </div>
 
       {summary.byCategory.length > 0 && (

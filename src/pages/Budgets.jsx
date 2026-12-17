@@ -6,7 +6,7 @@ import { inMonth, spendingByCategory } from '../lib/analytics.js'
 import { effectiveLimit, isLockedBudgetCategory, isAutoBudgetCategory, isLimitLocked, AUTO_BUDGET_PAGE_NAME } from '../lib/budgets.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { currentMonthKey, formatMonth } from '../lib/format.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Progress, CatDot, Badge } from '../components/ui.jsx'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Progress, CatDot, Badge, Figure } from '../components/ui.jsx'
 
 export default function Budgets() {
   const txns = useTransactions()
@@ -56,8 +56,8 @@ export default function Budgets() {
       ) : (
         <>
           <div className="grid cols-3 mb">
-            <div className="card stat"><span className="label">Total budgeted</span><span className="value">{formatPeso(totalBudget)}</span></div>
-            <div className="card stat"><span className="label">Spent so far</span><span className="value">{formatPeso(totalSpent)}</span></div>
+            <div className="card stat"><span className="label">Total budgeted</span><Figure text={formatPeso(totalBudget)} /></div>
+            <div className="card stat"><span className="label">Spent so far</span><Figure text={formatPeso(totalSpent)} /></div>
             <div className="card stat"><span className="label">Over budget</span><span className="value" style={{ color: overCount ? 'var(--danger)' : 'var(--good)' }}>{overCount} categor{overCount === 1 ? 'y' : 'ies'}</span></div>
           </div>
 
@@ -76,7 +76,7 @@ export default function Budgets() {
                       <button className="icon-btn" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
                     </div>
                   </div>
-                  <div className="row between mt-sm" style={{ alignItems: 'flex-end' }}>
+                  <div className="row between wrap mt-sm" style={{ alignItems: 'flex-end' }}>
                     <span className="value sm">{formatPeso(r.spent)}</span>
                     <span className="small muted">of {formatPeso(r.limit)}</span>
                   </div>

@@ -11,13 +11,13 @@ import { useChartPalette } from '../state/useTheme.js'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, categoryHex } from '../state/store.jsx'
 import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, inMonth, spendingByCategory,
-  monthlyTrend, availableMonths, buildInsights,
+  monthlyTrend, availableMonths, buildInsights, amountTone,
 } from '../lib/analytics.js'
 import { findTransferCandidates } from '../lib/transfers.js'
-import { formatPeso, formatPesoCompact } from '../lib/money.js'
+import { formatPeso, formatPesoCompact, formatPesoFit } from '../lib/money.js'
 import { movementLabel } from '../lib/receivables.js'
 import { formatDate, currentMonthKey, formatMonth, addMonths, monthPhrase, previousMonthLabel } from '../lib/format.js'
-import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
+import { Card, Button, EmptyState, Spinner, CatDot, Badge, ChartFrame, Figure } from '../components/ui.jsx'
 import { summarizeCategories, summarizeTrend } from '../lib/chartSummary.js'
 import {
   topCategories, DASHBOARD_TOP_CATEGORIES, balanceAsOf, netPositionAsOf, monthActivity, monthEndISO, uncategorizedSpending, categorizeLink,
@@ -113,26 +113,26 @@ export default function Dashboard() {
           <div className="card summary mb">
             <div className="lead">
               <span className="label">Net {monthPhrase(activeMonth)}</span>
-              <span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span>
+              <Figure text={formatPeso(net, { sign: true })} tone={net >= 0 ? 'pos' : 'neg'} />
               <span className="note">Savings rate {rate}%</span>
             </div>
             <div>
               <span className="label"><span className="metric-icon in"><TrendingUp size={15} /></span> Money In</span>
-              <span className="value">{formatPeso(income)}</span>
+              <Figure text={formatPeso(income)} />
             </div>
             <div>
               <span className="label"><span className="metric-icon out"><TrendingDown size={15} /></span> Money Out</span>
-              <span className="value">{formatPeso(expenses)}</span>
+              <Figure text={formatPeso(expenses)} />
               {spendTrend && <span className={`delta ${spendTrend.direction}`}>{trendLabel(spendTrend, previousMonthLabel(activeMonth))}</span>}
             </div>
             <div>
               <span className="label"><span className="metric-icon"><PiggyBank size={15} /></span> Available balance</span>
-              <span className="value">{formatPeso(available)}</span>
+              <Figure text={formatPeso(available)} />
               {!isCurrentMonth && <span className="note">As of {formatDate(monthEndISO(activeMonth))}</span>}
             </div>
             <div>
               <span className="label"><span className="metric-icon"><Scale size={15} /></span> Net position</span>
-              <span className={`value ${position.net < 0 ? 'neg' : ''}`}>{formatPeso(position.net)}</span>
+              <Figure text={formatPeso(position.net)} tone={position.net < 0 ? 'neg' : ''} />
               <span className="note">{position.owed > 0 ? `After ${formatPeso(position.owed)} owed` : 'Nothing owed'}</span>
             </div>
           </div>
@@ -155,7 +155,7 @@ export default function Dashboard() {
                     </ResponsiveContainer>
                     <div className="donut-total" aria-hidden="true">
                       <span className="small muted">Money Out</span>
-                      <b>{formatPeso(expenses, { decimals: 0 })}</b>
+                      <b>{formatPesoFit(expenses)}</b>
                     </div>
                   </ChartFrame>
                   <div style={{ flex: 1, minWidth: 180 }}>
@@ -209,7 +209,7 @@ export default function Dashboard() {
                     <div className="row-title t-ui">{t.description}</div>
                     <div className="small muted">{formatDate(t.date)} · {t.type === 'transfer' ? (movementLabel(t) || 'Transfer') : t.category}</div>
                   </div>
-                  <span className={`amt ${t.amount > 0 ? 'in' : 'out'}`}>{formatPeso(t.amount, { sign: true })}</span>
+                  <span className={`amt ${amountTone(t)}`}>{formatPeso(t.amount, { sign: true })}</span>
                 </div>
               ))}
             </Card>

@@ -64,7 +64,7 @@ export default function TransferReconcile({ onClose }) {
       ) : (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>From → To</th><th>Date</th><th style={{ textAlign: 'right' }}>Amount</th><th>Confidence</th><th></th></tr></thead>
+            <thead><tr><th>From → To</th><th>Date</th><th className="col-amt">Amount</th><th>Confidence</th><th></th></tr></thead>
             <tbody>
               {visible.map((p) => (
                 <tr key={p.out.id + '-' + p.in.id}>
@@ -73,7 +73,7 @@ export default function TransferReconcile({ onClose }) {
                     <div className="muted">{p.out.description}</div>
                   </td>
                   <td className="small nowrap">{formatDate(p.out.date)}{p.dayGap > 0 ? ` → ${formatDate(p.in.date)}` : ''}</td>
-                  <td className="amt" style={{ textAlign: 'right' }}>{formatPeso(Math.abs(p.out.amount))}</td>
+                  <td className="col-amt amt">{formatPeso(Math.abs(p.out.amount))}</td>
                   <td><Badge tone={p.confidence >= 0.8 ? 'good' : ''}>{Math.round(p.confidence * 100)}%</Badge></td>
                   <td className="nowrap" style={{ textAlign: 'right' }}>
                     <Button size="sm" variant="primary" onClick={() => confirm(p)}><Check size={14} /> Confirm</Button>{' '}

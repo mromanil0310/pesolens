@@ -246,8 +246,12 @@ h2.card-title { letter-spacing: normal; }
 .stat { display: flex; flex-direction: column; gap: 6px; }
 .stat .label { font-size: var(--fs-caption); color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .stat .value { font-size: var(--fs-value); font-weight: 700; color: var(--heading); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.value.sm { font-size: var(--fs-value); font-weight: var(--fw-bold); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.value.sm { font-size: var(--fs-value); font-weight: var(--fw-bold); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row.wrap > .value.sm { margin-left: auto; }
 .stat .delta { font-size: var(--fs-caption); font-weight: 600; }
+/* A peso figure never wraps or breaks inside the number; it shrinks to its card by the length of the amount (up to ₱99,999,999,999.99). */
+.stat .figure { container-type: inline-size; }
+.stat .figure .value { display: block; line-height: 1.2; white-space: nowrap; overflow-wrap: normal; font-size: min(var(--fs-value), calc(100cqi / (var(--chars, 12) * 0.6))); }
 .delta.up { color: var(--warn); }
 .delta.down { color: var(--good); }
 .delta.flat, .delta.same { color: var(--muted); }
@@ -300,6 +304,9 @@ table.data tr:hover td { background: var(--surface-2); }
 .amt { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .amt.in { color: var(--good); }
 .amt.out { color: var(--ink); }
+.amt.moved { color: var(--ink-soft); }
+/* Amount columns reserve room for 11 digits and 2 decimals, so a bigger amount never moves its neighbours. */
+.col-amt { text-align: right; white-space: nowrap; min-width: 19ch; }
 
 /* ---- Badges / pills ---- */
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-caption); font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); white-space: nowrap; }
@@ -309,6 +316,7 @@ table.data tr:hover td { background: var(--surface-2); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.transfer { background: var(--surface-2); color: var(--muted); }
 /* The import steps sit under the Receipt Inbox tabs, so they are as tall as them. */
+.dropzone { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 28px 20px; border: 2px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-2); color: inherit; font: inherit; text-align: center; cursor: pointer; }
 .step-row .badge { min-height: var(--control-h-sm); padding: 4px 12px; }
 .cat-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 
@@ -434,19 +442,25 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 /* An intro that should stay on one line wherever the window is wide enough for it. */
 .page-head.wide p { max-width: none; }
 .summary { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr 1fr; gap: 1px; padding: 0; overflow: hidden; background: var(--line); }
-.summary > div { background: var(--surface); padding: 20px 22px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* Each cell shares three rows with its neighbours (label, amount, note) so they line up across the strip. */
+.summary > div { background: var(--surface); padding: 20px 22px; display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); row-gap: 8px; min-width: 0; }
 .summary .label { font-size: var(--fs-caption); color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .summary .value { font-size: var(--fs-value); font-weight: 700; letter-spacing: -0.02em; color: var(--heading); font-variant-numeric: tabular-nums; }
 .summary .lead .value { font-size: var(--fs-display); letter-spacing: -0.03em; }
 .summary .value.pos { color: var(--good); }
 .summary .value.neg { color: var(--danger); }
+/* Figures stay on one line and shrink as the amount grows: each box is measured, not the screen. */
+/* The box sits at the bottom of the amount row, which puts big and small figures on nearly one baseline. */
+.summary .figure { container-type: inline-size; align-self: end; }
+.summary .value { display: block; line-height: 1; white-space: nowrap; font-size: min(var(--fs-value), calc(100cqi / (var(--chars, 12) * 0.6))); }
+.summary .lead .value { font-size: min(var(--fs-display), calc(100cqi / (var(--chars, 12) * 0.6))); }
 .summary .note { font-size: var(--fs-caption); color: var(--muted); }
 .metric-icon { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink-soft); flex: none; }
 .metric-icon.in { background: var(--good-bg); color: var(--good); }
 .metric-icon.out { background: var(--warn-bg); color: var(--warn); }
 /* Five figures only fit side by side on a wide screen; below that the net result takes a row of its own and the four pieces share the next. */
 @media (max-width: 1359px) { .summary { grid-template-columns: repeat(4, 1fr); } .summary .lead { grid-column: 1 / -1; } }
-@media (max-width: 860px) { .summary { grid-template-columns: 1fr 1fr; } .summary .lead, .summary > div:last-child:nth-child(even) { grid-column: 1 / -1; } .summary > div { padding: 16px 18px; } .summary .lead .value { font-size: var(--fs-headline); } }
+@media (max-width: 860px) { .summary { grid-template-columns: 1fr 1fr; } .summary .lead, .summary > div:last-child:nth-child(even) { grid-column: 1 / -1; } .summary > div { padding: 16px 18px; } .summary .lead .value { font-size: min(var(--fs-headline), calc(100cqi / (var(--chars, 12) * 0.6))); } }
 .donut-total { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; line-height: 1.25; }
 .donut-total b { font-size: var(--fs-ui); color: var(--heading); font-variant-numeric: tabular-nums; }
 /* A long category list in two columns: read down the left, then the right. One column on a phone. */
@@ -467,6 +481,8 @@ label.btn:focus-within { outline: 2px solid var(--teal-400); }
 /* ---- Backup reminder ---- */
 .banner.nudge > svg { flex: none; margin-top: 2px; }
 .banner.nudge .btn.ghost { background: transparent; }
+.banner.nudge .link-btn { color: inherit; text-decoration: underline; min-height: var(--control-h-sm); }
+.banner.nudge summary { cursor: pointer; }
 
 /* ---- Bulk edit on Transactions ---- */
 input[type="checkbox"].sel-box { width: 18px; height: 18px; padding: 0; flex: none; }

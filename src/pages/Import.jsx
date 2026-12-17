@@ -2,15 +2,17 @@ import { useState, useRef, useMemo, useEffect } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Upload, FileSpreadsheet, FileText, FileType2, Check, AlertTriangle, ArrowRight, ArrowLeft, Copy, RotateCcw, Lock } from 'lucide-react'
 import { db, createAccount, getMeta, setMeta } from '../db/db.js'
-import { useAccounts, useToast } from '../state/store.jsx'
+import { useAccounts, useToast, useCategories } from '../state/store.jsx'
 import { parseFile } from '../lib/parsers.js'
-import { INSTITUTIONS, autoMap, normalizeRow, parsePdfLine, canSkipMapping } from '../lib/importAdapters.js'
+import { INSTITUTIONS, autoMap, draftRows, normalizeRow, parsePdfLine, canSkipMapping } from '../lib/importAdapters.js'
 import { IMPORT_SOURCE_KEY, rememberSource, initialSource, accountFor } from '../lib/importSource.js'
 import { prepareImport, commitImport } from '../db/importService.js'
 import { formatPeso } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
 import { Card, Button, Field, EmptyState, Badge, Spinner } from '../components/ui.jsx'
 import { useNavigate } from 'react-router-dom'
+import { amountTone } from '../lib/analytics.js'
+import { applyCategory, categoryChoices } from '../lib/categorize.js'
 
 const FIELD_LABELS = {
   date: 'Date',
@@ -96,9 +98,7 @@ export default function Import({ embedded = false }) {
   async function goToReview(parsedArg = parsed, mappingArg = mapping) {
     setBusy(true)
     try {
-      const drafts = parsedArg.rows
-        .map((r) => normalizeRow(r, mappingArg, institution))
-        .filter((d) => d.date || d.amount !== 0) // drop completely blank rows
+      const drafts = draftRows(parsedArg.rows, mappingArg, institution)
       await finishPrepare(drafts, parsedArg)
     } finally {
       setBusy(false)
@@ -139,7 +139,8 @@ export default function Import({ embedded = false }) {
       })
       await setMeta(IMPORT_SOURCE_KEY, rememberSource(savedSource, institution, acctId))
       const needsReview = toImport.filter((r) => r.needsReview).length
-      setSummary({ inserted, skipped: prepared.length - toImport.length, needsReview })
+      const unreadable = prepared.filter((r) => !r.valid).length
+      setSummary({ inserted, skipped: prepared.length - toImport.length - unreadable, unreadable, needsReview })
       setStep('done')
       toast.push(`Imported ${inserted} transaction${inserted === 1 ? '' : 's'}.`, 'good')
     } catch (err) {
@@ -200,18 +201,17 @@ export default function Import({ embedded = false }) {
               <Field label="3. Choose your statement file" hint="Supported: CSV, Excel (.xlsx / .xls), and text-based PDF.">
                 <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.xlsm,.pdf,.txt" style={{ display: 'none' }}
                   onChange={(e) => handleFile(e.target.files[0])} />
-                <div onClick={() => fileRef.current?.click()}
-                  style={{ border: '2px dashed var(--line-strong)', borderRadius: 'var(--radius)', padding: '28px 20px', textAlign: 'center', cursor: 'pointer', background: 'var(--surface-2)' }}
+                <button type="button" className="dropzone" onClick={() => fileRef.current?.click()}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]) }}>
-                  {busy ? <p className="muted">Reading file…</p> : (
+                  {busy ? <span className="muted">Reading file…</span> : (
                     <>
                       <Upload size={28} style={{ color: 'var(--accent-text)' }} />
-                      <p className="strong" style={{ margin: '8px 0 0' }}>Click to choose, or drop your file here</p>
-                      <p className="small muted" style={{ margin: '4px 0 0' }}>{file ? file.name : 'CSV, Excel or PDF'}</p>
+                      <span className="strong" style={{ marginTop: 8 }}>Click to choose, or drop your file here</span>
+                      <span className="small muted" style={{ marginTop: 4 }}>{file ? file.name : 'CSV, Excel or PDF'}</span>
                     </>
                   )}
-                </div>
+                </button>
               </Field>
               <Field label="PDF password (only if your PDF is locked)">
                 <div className="row" style={{ gap: 8 }}>
@@ -233,6 +233,7 @@ export default function Import({ embedded = false }) {
 
       {step === 'review' && (
         <ReviewStep prepared={prepared} selected={selected} setSelected={setSelected}
+          onCategory={(i, category) => setPrepared((list) => list.map((r, j) => (j === i ? applyCategory(r, category) : r)))}
           onBack={() => setStep(parsed?.isPDF ? 'source' : 'mapping')} onConfirm={confirmImport} busy={busy} isPdf={parsed?.isPDF} />
       )}
 
@@ -240,6 +241,7 @@ export default function Import({ embedded = false }) {
         <Card className="pad-lg">
           <EmptyState icon={<Check size={26} />} title={`Imported ${summary.inserted} transaction${summary.inserted === 1 ? '' : 's'}`}>
             {summary.skipped > 0 && `${summary.skipped} were skipped (duplicates or deselected). `}
+            {summary.unreadable > 0 && `${summary.unreadable} couldn’t be read and ${summary.unreadable === 1 ? 'wasn’t' : 'weren’t'} imported. `}
             {summary.needsReview > 0 && `${summary.needsReview} need a category — review them on the Transactions page.`}
             {summary.needsReview === 0 && 'Everything was categorized automatically. '}
           </EmptyState>
@@ -298,13 +300,13 @@ function MappingStep({ parsed, mapping, setMapping, onBack, onNext, busy, instit
         <h2 style={{ padding: '14px 18px 0' }} className="card-title">Preview ({okCount} of {previewRows.length} rows read correctly)</h2>
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Date</th><th>Description</th><th style={{ textAlign: 'right' }}>Amount</th><th>Status</th></tr></thead>
+            <thead><tr><th>Date</th><th>Description</th><th className="col-amt">Amount</th><th>Status</th></tr></thead>
             <tbody>
               {previewRows.map((r, i) => (
                 <tr key={i}>
                   <td className="small nowrap">{r.date ? formatDate(r.date) : <span style={{ color: 'var(--danger)' }}>—</span>}</td>
                   <td className="small">{r.description}</td>
-                  <td style={{ textAlign: 'right' }} className={`amt ${r.amount > 0 ? 'in' : 'out'}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
+                  <td className={`col-amt amt ${amountTone(r)}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
                   <td>{r.valid ? <Badge tone="good"><Check size={12} /> OK</Badge> : <Badge tone="warn">{r.error}</Badge>}</td>
                 </tr>
               ))}
@@ -321,7 +323,8 @@ function MappingStep({ parsed, mapping, setMapping, onBack, onNext, busy, instit
   )
 }
 
-function ReviewStep({ prepared, selected, setSelected, onBack, onConfirm, busy, isPdf }) {
+function ReviewStep({ prepared, selected, setSelected, onCategory, onBack, onConfirm, busy, isPdf }) {
+  const categories = useCategories()
   const [limit, setLimit] = useState(60)
   const stats = useMemo(() => ({
     total: prepared.length,
@@ -356,7 +359,7 @@ function ReviewStep({ prepared, selected, setSelected, onBack, onConfirm, busy, 
             <thead>
               <tr>
                 <th><input type="checkbox" style={{ width: 'auto' }} checked={selected.size > 0 && selected.size === stats.valid} onChange={(e) => toggleAll(e.target.checked)} /></th>
-                <th>Date</th><th>Description</th><th>Category</th><th style={{ textAlign: 'right' }}>Amount</th><th>Status</th>
+                <th>Date</th><th>Description</th><th>Category</th><th className="col-amt">Amount</th><th>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -365,8 +368,15 @@ function ReviewStep({ prepared, selected, setSelected, onBack, onConfirm, busy, 
                   <td><input type="checkbox" style={{ width: 'auto' }} disabled={!r.valid} checked={selected.has(i)} onChange={() => toggle(i)} /></td>
                   <td className="small nowrap">{r.date ? formatDate(r.date) : '—'}</td>
                   <td className="small">{r.description}</td>
-                  <td className="small">{r.type === 'transfer' ? <Badge tone="transfer">Transfer</Badge> : r.category}</td>
-                  <td style={{ textAlign: 'right' }} className={`amt ${r.amount > 0 ? 'in' : 'out'}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
+                  <td className="small">
+                    {r.type === 'transfer' ? <Badge tone="transfer">Transfer</Badge>
+                      : r.valid && !r.duplicate && (r.needsReview || r.picked) ? (
+                        <select aria-label={`Category for ${r.description}`} value={r.category} onChange={(e) => onCategory(i, e.target.value)}>
+                          {categoryChoices(categories, r).map((name) => <option key={name} value={name}>{name}</option>)}
+                        </select>
+                      ) : r.category}
+                  </td>
+                  <td className={`col-amt amt ${amountTone(r)}`}>{r.amount ? formatPeso(r.amount, { sign: true }) : '—'}</td>
                   <td>
                     {!r.valid ? <Badge tone="warn">{r.error}</Badge>
                       : r.duplicate ? <Badge>Duplicate</Badge>

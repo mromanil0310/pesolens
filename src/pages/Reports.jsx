@@ -18,7 +18,7 @@ import { formatPeso, formatPesoCompact, toPesos } from '../lib/money.js'
 import { formatMonth, currentMonthKey, todayISO } from '../lib/format.js'
 import { parseReportRange, rangeMonth, dashboardLink } from '../lib/monthLinks.js'
 import { exportRowsCSV, exportReportExcel } from '../lib/exportData.js'
-import { Card, Button, Field, EmptyState, Spinner, CatDot, Badge, ChartFrame } from '../components/ui.jsx'
+import { Card, Button, Field, EmptyState, Spinner, CatDot, Badge, ChartFrame, Figure } from '../components/ui.jsx'
 import { summarizeTrend } from '../lib/chartSummary.js'
 import { tipStyle, CHART_TEXT } from '../lib/chartStyle.js'
 
@@ -134,9 +134,9 @@ export default function Reports() {
       </Card>
 
       <div className="grid cols-4 mb">
-        <div className="card stat"><span className="label">Money In</span><span className="value pos">{formatPeso(income)}</span></div>
-        <div className="card stat"><span className="label">Money Out</span><span className="value">{formatPeso(expenses)}</span></div>
-        <div className="card stat"><span className="label">Net cash flow</span><span className={`value ${net >= 0 ? 'pos' : 'neg'}`}>{formatPeso(net, { sign: true })}</span></div>
+        <div className="card stat"><span className="label">Money In</span><Figure text={formatPeso(income)} tone="pos" /></div>
+        <div className="card stat"><span className="label">Money Out</span><Figure text={formatPeso(expenses)} /></div>
+        <div className="card stat"><span className="label">Net cash flow</span><Figure text={formatPeso(net, { sign: true })} tone={net >= 0 ? 'pos' : 'neg'} /></div>
         <div className="card stat"><span className="label">Savings rate</span><span className="value">{rate}%</span></div>
       </div>
 

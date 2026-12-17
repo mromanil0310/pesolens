@@ -88,6 +88,15 @@ export function canSkipMapping(parsed, mapping, institution) {
   return sample.filter((r) => r.valid).length / sample.length >= 0.8
 }
 
+/** A row with nothing in any cell. Only these are left out of an import; anything else must reach the review. */
+export function isBlankRow(row) {
+  return !Array.from(row || []).some((cell) => String(cell ?? '').trim() !== '')
+}
+
+export function draftRows(rows, mapping, institution) {
+  return (rows || []).filter((r) => !isBlankRow(r)).map((r) => normalizeRow(r, mapping, institution))
+}
+
 /**
  * Normalize one raw row into a transaction draft using the mapping.
  * @returns {{date, postingDate, description, merchant, amount, reference, valid, error}}

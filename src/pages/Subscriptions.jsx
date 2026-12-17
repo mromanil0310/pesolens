@@ -5,7 +5,7 @@ import { useTransactions, useSubscriptions, useAccounts, useToast } from '../sta
 import { detectSubscriptions, annualizedCost, totalMonthlyCost, subscriptionDue } from '../lib/subscriptions.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { todayISO } from '../lib/format.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
 
@@ -63,8 +63,8 @@ export default function Subscriptions() {
 
       {rows.length > 0 && (
         <div className="grid cols-3 mb">
-          <div className="card stat"><span className="label">Monthly cost</span><span className="value">{formatPeso(Math.round(monthlyTotal))}</span></div>
-          <div className="card stat"><span className="label">Per year</span><span className="value">{formatPeso(annualTotal)}</span></div>
+          <div className="card stat"><span className="label">Monthly cost</span><Figure text={formatPeso(Math.round(monthlyTotal))} /></div>
+          <div className="card stat"><span className="label">Per year</span><Figure text={formatPeso(annualTotal)} /></div>
           <NeedsAttention count={needsAttentionCount} singular="subscription" />
         </div>
       )}

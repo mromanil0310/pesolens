@@ -440,3 +440,34 @@ Build of `78c8f90` published to `gh-pages` as `2220351` (was `d470659`), live at
 - **After publishing:** all 20 live files match the tested build byte for byte; `.mjs` served as `text/javascript`.
 - **The upgrade does not wait for "Reload":** the page is fetched network-first, so the new code and the database upgrade run on a user's next online visit.
 - **NOT RUN:** the live page was not opened as an app in a browser (the in-app browser holds non-sample records for that address, left un-upgraded); a physical phone; a real user's database.
+
+## Seven fixes from the UI assessment (on ux/assessment-fixes, not deployed)
+
+Assessment score 26/40. User approved all seven.
+
+1. **Import no longer drops rows silently.** Only rows with nothing in any cell are left out (`draftRows`); others reach the review as Unreadable, and the done screen names them.
+2. **"Remove sample data" now takes the payments and entries too** (`src/lib/sampleRemoval.js`): entries recorded on demo accounts or toward demo bills, both sides of a manual transfer or card payment that touches one, and unlinks the user's own bills from demo accounts. An imported row only *matched* with a demo row stays and is unmatched. The confirm dialog counts the user's entries that will go.
+3. **Statement file picker is a button** (was a clickable div). `a11yControls.test.js` forbids clickable divs.
+4. **Sample data stops at today**; later rows are left out.
+5. **Transfers are shown in a quiet colour** (`amountTone`, `.amt.moved`).
+6. **Backup reminder is shorter:** storage note folded on the computer and left to Settings on the phone; "Remind me tomorrow" is a link. Phone height about 264px to 187px.
+7. **Import review has a category picker** on rows that need one.
+
+Verified in a browser on local test data (375px and 1280px, dark). NOT RUN: light theme, a real phone, keyboard walk of the whole import.
+Open:
+- Quick Add and Add transaction still default to a demo account while sample data is loaded.
+- Subscription suggestions dismissed while looking at demo spending (named after demo merchants) stay after removal, and would keep hiding those merchants.
+- A lending or expected-income record the user made against a demo account stays after removal but cannot take a payment (the account is gone, and there is no way to reassign it). This was so before the change too.
+
+## Dashboard summary figures stay on one line (on ux/assessment-fixes, not deployed)
+
+A large net result broke into "+" and the amount. All five figures in the strip are now `nowrap` and size to their own box (container query units), up to the usual 34px / 20px. `typeScale.test.js` allows that one form; DESIGN.md records it.
+
+The strip's cells share label, amount and note rows (CSS subgrid), so they line up. Checked at 1440, 1100 and 375px.
+
+## Amounts up to 11 digits and 2 decimals (on ux/assessment-fixes, not deployed)
+
+₱99,999,999,999.99 (and its sum on summary cards) no longer wraps, clips or pushes a neighbour. Peso figures in stat cards and the Dashboard strip go through one `Figure` component and shrink to their box. Amount columns (Transactions, Import, transfer / duplicate / merge reviews) use `.col-amt`, which reserves 19ch, right-aligned. Per-account and per-budget amounts stay in one piece and drop to their own line on a phone. Checked in a browser at 375, 820 and 1280px with maximum amounts in every store. `bigAmounts.test.js` guards it.
+Not covered: amounts in the chart axes and tooltips; totals that run past 11 digits get smaller but stay on one line.
+Dashboard check (maximum amounts, 375 / 820 / 1280 / 1440px): the strip, categories, recent activity and insights held; the donut centre overflowed its hole and the chart axis showed "₱150000.0M". Both fixed: `formatPesoCompact` now goes to B and T, and the donut centre uses `formatPesoFit` (whole pesos while they fit, compact otherwise).
+

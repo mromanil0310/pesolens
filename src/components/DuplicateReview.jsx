@@ -82,7 +82,7 @@ export default function DuplicateReview({ onClose }) {
               </div>
               <div className="table-wrap">
                 <table className="data">
-                  <thead><tr><th>Keep</th><th>Description</th><th style={{ textAlign: 'right' }}>Amount</th><th>Reviewed</th></tr></thead>
+                  <thead><tr><th>Keep</th><th>Description</th><th className="col-amt">Amount</th><th>Reviewed</th></tr></thead>
                   <tbody>
                     {group.map((t) => (
                       <tr key={t.id}>
@@ -93,7 +93,7 @@ export default function DuplicateReview({ onClose }) {
                           </label>
                         </td>
                         <td className="small">{t.description}{t.notes ? <div className="muted">{t.notes}</div> : null}</td>
-                        <td className="amt" style={{ textAlign: 'right' }}>{formatPeso(t.amount, { sign: true })}</td>
+                        <td className="col-amt amt">{formatPeso(t.amount, { sign: true })}</td>
                         <td className="small muted">{t.reviewed ? 'Yes' : 'No'}</td>
                       </tr>
                     ))}

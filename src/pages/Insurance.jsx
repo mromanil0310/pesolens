@@ -6,7 +6,7 @@ import { INSURANCE_TYPES, INSURANCE_FREQUENCIES, policyDueSchedule, nearestDue, 
 import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { formatDate, todayISO, currentMonthKey } from '../lib/format.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Badge } from '../components/ui.jsx'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
 
@@ -50,8 +50,8 @@ export default function Insurance() {
 
       {policies.length > 0 && (
         <div className="grid cols-3 mb">
-          <div className="card stat"><span className="label">Due this month</span><span className="value">{formatPeso(Math.round(dueThisMonth))}</span></div>
-          <div className="card stat"><span className="label">Per year</span><span className="value">{formatPeso(Math.round(annualTotal))}</span></div>
+          <div className="card stat"><span className="label">Due this month</span><Figure text={formatPeso(Math.round(dueThisMonth))} /></div>
+          <div className="card stat"><span className="label">Per year</span><Figure text={formatPeso(Math.round(annualTotal))} /></div>
           <NeedsAttention count={dueSoonCount} singular="policy" plural="policies" />
         </div>
       )}
