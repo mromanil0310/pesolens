@@ -16,7 +16,7 @@ import { deriveType } from '../lib/categorize.js'
 import { ruleKeyFor, planBulkCategory } from '../lib/bulkCategory.js'
 import { applyBulkCategory } from '../db/bulkCategory.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, CatDot, Peso } from '../components/ui.jsx'
-import { amountTone } from '../lib/analytics.js'
+import { amountTone, totalIncome, totalExpenses } from '../lib/analytics.js'
 
 const PAGE = 40
 
@@ -99,8 +99,9 @@ export default function Transactions() {
 
   if (accounts === null || txns === null) return <Spinner />
 
-  const totalIn = filtered.filter((t) => t.amount > 0 && t.type !== 'transfer').reduce((s, t) => s + t.amount, 0)
-  const totalOut = filtered.filter((t) => t.amount < 0 && t.type !== 'transfer').reduce((s, t) => s + Math.abs(t.amount), 0)
+  // The same functions the Dashboard and Reports use, so a transfer leg is left out of both the same way.
+  const totalIn = totalIncome(filtered)
+  const totalOut = totalExpenses(filtered)
   const activeFilters = [account !== 'all', category !== 'all', type !== 'all', from, to].filter(Boolean).length
   const visible = filtered.slice(0, limit)
 

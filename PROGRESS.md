@@ -497,3 +497,8 @@ DESIGN.md gained The Peso Figure Rule and The Three Tiers Rule; `typeScale.test.
 
 Evidence: `npm run verify` on a clean copy: build OK, bundle scan clean, 950 / 950. Browser (local test profile): Dashboard at 1280px in dark and light; phone Today at 375px in dark and light; phone Add at 375px dark. Contrast: muted on surface 5.16 (light) and 6.41 (dark), per `contrast.mjs`.
 NOT RUN: a physical phone; the Peso Figure at 11-digit amounts in the browser (the one-line, fit and big-amount tests pass, and figures over 13 characters are shown whole); Reports, Accounts and the other stat-card pages at 375px; a screen reader reading a split figure; keyboard walk.
+
+## Calculation reconciliation (on fix/reconcile-calculations, uncommitted, not deployed)
+
+Report: `context/2026-12-17_Calculation-Reconciliation.md`. Four cross-page mismatches fixed, each with a test: Reports counted quarterly and six-monthly subscriptions at full price every month; the Transactions page totals used their own transfer filter; Accounts "Available" included archived accounts (Dashboard does not); the Dashboard insight "loans and cards due this month" added whole card balances (new `debtDueThisMonth` / `cardDueInputs` in `dues.js`). `src/test/reconcile.test.js` (17) runs one set of books through the shared layer against hand-worked numbers. Two judgment calls left for the owner (Insurance's "Due this month" counts paid premiums; the Debt Payments budget and the Reports loan & card line add whole card balances). `npm run verify` on a clean copy: build OK, bundle scan clean, 968 / 968. Not run: real records, a physical phone.
+

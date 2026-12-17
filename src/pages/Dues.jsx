@@ -8,8 +8,7 @@ import { CalendarClock, Wallet } from 'lucide-react'
 import { useAccounts, useTransactions, useSubscriptions, useInsurancePolicies, useLoans, useToast } from '../state/store.jsx'
 import { formatPeso } from '../lib/money.js'
 import { formatDate, todayISO } from '../lib/format.js'
-import { accountBalance, groupByAccount } from '../lib/ledger.js'
-import { buildDueItems, withinHorizon, dueHorizon, nextDueByKind, summarizeDues, calendarGroups, KIND_LABEL, KINDS, KIND_SUBSCRIPTION, KIND_INSURANCE, KIND_CARD, KIND_LOAN } from '../lib/dues.js'
+import { buildDueItems, cardDueInputs, withinHorizon, dueHorizon, nextDueByKind, summarizeDues, calendarGroups, KIND_LABEL, KINDS, KIND_SUBSCRIPTION, KIND_INSURANCE, KIND_CARD, KIND_LOAN } from '../lib/dues.js'
 import { Card, Button, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 import { DueBadge, DueCard, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
@@ -35,11 +34,7 @@ export default function Dues() {
   const today = todayISO()
   const items = useMemo(() => {
     if (!accounts || !txns || !subscriptions || !policies || !loans) return null
-    const byAccount = groupByAccount(txns)
-    const cards = accounts.filter((a) => a.type === 'credit' && !a.archived).map((a) => {
-      const own = byAccount.get(a.id) || []
-      return { account: a, balance: accountBalance(a, own), txns: own }
-    })
+    const cards = cardDueInputs(accounts, txns)
     // Only what is overdue or due within the next month: a due further away only makes the totals look bigger.
     return withinHorizon(buildDueItems({ subscriptions, policies, loans, cards, txns }, { today }), today)
   }, [accounts, txns, subscriptions, policies, loans, today])

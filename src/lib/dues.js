@@ -13,6 +13,7 @@ import { loanDue } from './loans.js'
 import { cardStatus, cardPaymentsSince } from './creditCards.js'
 import { dueStatus, sumPaid } from './dueStatus.js'
 import { monthKey, todayISO, addMonthsISO } from './format.js'
+import { accountBalance, groupByAccount } from './ledger.js'
 
 export const KIND_SUBSCRIPTION = 'subscription'
 export const KIND_INSURANCE = 'insurance'
@@ -117,6 +118,28 @@ export function buildDueItems({ subscriptions, policies, loans, cards, txns } = 
 
   // Soonest first; a card with no due day has no date and goes last.
   return items.sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || a.name.localeCompare(b.name))
+}
+
+/**
+ * The credit cards the Financial Dues figures count: active cards only, each with the balance the ledger derives
+ * and its own transactions. Every page that totals what is due builds its cards through here.
+ */
+export function cardDueInputs(accounts, txns) {
+  const byAccount = groupByAccount(txns)
+  return (accounts || []).filter((a) => a.type === 'credit' && !a.archived).map((a) => {
+    const own = byAccount.get(a.id) || []
+    return { account: a, balance: accountBalance(a, own), txns: own }
+  })
+}
+
+/**
+ * What is still unpaid this month on loans and credit cards together: the Loans page's "Due this month" plus the
+ * Credit Cards page's, from the same code the Financial Dues page uses. Reports and the Dashboard insight say
+ * "due this month" with this figure.
+ */
+export function debtDueThisMonth({ loans, accounts, txns } = {}, { today = todayISO() } = {}) {
+  const items = buildDueItems({ loans, cards: cardDueInputs(accounts, txns), txns }, { today })
+  return summarizeDues(items, today).thisMonth.remaining
 }
 
 const owing = (i) => i.remaining > 0
