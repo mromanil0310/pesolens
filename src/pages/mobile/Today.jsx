@@ -1,4 +1,5 @@
 import BackupNudge from '../../components/BackupNudge.jsx'
+import RecordReminder from '../../components/RecordReminder.jsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Trash2, ReceiptText } from 'lucide-react'
@@ -38,6 +39,7 @@ export default function Today() {
         <p>{formatDate(day)} · only what was recorded on this device, not your full finances.</p>
       </div>
       <BackupNudge mode="mobile" />
+      <RecordReminder mode="mobile" />
 
       <div className="chips mb">
         <button type="button" className={`chip ${day === today ? 'active' : ''}`} onClick={() => setDay(today)}>Today</button>

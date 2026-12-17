@@ -1,4 +1,5 @@
 import BackupNudge from '../components/BackupNudge.jsx'
+import RecordReminder from '../components/RecordReminder.jsx'
 import { useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -100,6 +101,7 @@ export default function Dashboard() {
       ) : (
         <>
           <BackupNudge mode="desktop" />
+          <RecordReminder mode="desktop" />
 
           {transferCount > 0 && (
             <div className="banner info mb">

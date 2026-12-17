@@ -10,6 +10,7 @@ import { todayISO } from '../../lib/format.js'
 import { Card, Button, Field } from '../../components/ui.jsx'
 import ModeCard from '../../components/ModeCard.jsx'
 import InstallHelp from '../../components/InstallHelp.jsx'
+import ReminderSettings from '../../components/ReminderSettings.jsx'
 
 export default function MobileSettings() {
   const keepImages = useMeta('keepReceiptImages', false)
@@ -46,6 +47,8 @@ export default function MobileSettings() {
         </Field>
         <Button variant="ghost" onClick={backup}><Download size={16} /> Download backup</Button>
       </Card>
+
+      <ReminderSettings />
 
       <InstallHelp />
 
