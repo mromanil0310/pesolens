@@ -11,25 +11,44 @@ install on a phone or publish to Google Play.
 
 ## What you need (one-time)
 
-Install one of the following Java + Android toolchains.
+All free, all via Homebrew. The versions below are the ones that
+produced the first working APK on 2026-12-17.
 
-**Easy path — Android Studio.** The IDE bundles everything you need.
+```bash
+brew install openjdk@21                        # Capacitor 8 needs JDK 21, not 17
+brew install --cask android-commandlinetools   # sdkmanager, adb, build-tools
+brew install --cask android-studio             # optional: the IDE
+```
 
-1. Install Android Studio for Mac from <https://developer.android.com/studio>.
-2. Open Android Studio once and let it finish downloading the default
-   Android SDK; accept the SDK licenses when prompted.
-3. In System Settings → macOS, grant Android Studio the permissions it asks
-   for.
+Then accept the SDK licenses and download the three SDK pieces
+Capacitor 8 scaffolded against:
 
-**CLI only.** If you prefer the command line, install JDK 17, the Android
-command-line tools, and the platform tools; set `ANDROID_SDK_ROOT` and
-accept licenses with `sdkmanager --licenses`.
+```bash
+export ANDROID_SDK_ROOT=/opt/homebrew/share/android-commandlinetools
+export ANDROID_HOME=$ANDROID_SDK_ROOT
+yes | sdkmanager --licenses
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+```
 
-PesoLens runs on Node 22+ (`node -v`); you already have that.
+Point Gradle at that SDK (one-time, gitignored):
 
-None of this costs money. A Google Play Developer account is a separate
-$25 one-time fee and is only needed to publish on the Play Store, not to
-install the app on your own phone.
+```bash
+echo "sdk.dir=/opt/homebrew/share/android-commandlinetools" \
+  > android/local.properties
+```
+
+Make sure the project's npm deps are installed in the project itself,
+not only in a scratchpad copy — Gradle reads `@capacitor/android` from
+`node_modules/` at the project root:
+
+```bash
+npm install
+```
+
+PesoLens runs on Node 22+ (`node -v`); you already have that. A Google
+Play Developer account is a separate $25 one-time fee and is only
+needed to publish on the Play Store, not to install the app on your
+own phone.
 
 ## Build a debug APK
 
@@ -54,10 +73,14 @@ Then produce the APK with either path.
 ### B. From the command line
 
 ```bash
-cd android && ./gradlew assembleDebug
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+export PATH=$JAVA_HOME/bin:$PATH
+cd android && ./gradlew assembleDebug --no-daemon
 ```
 
-The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
+The APK lands at `android/app/build/outputs/apk/debug/app-debug.apk`
+(about 12 MB on the first build; Gradle itself downloads ~160 MB the
+first time and caches ~500 MB of AndroidX under `~/.gradle`).
 
 ## Install on your phone
 
