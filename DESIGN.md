@@ -58,6 +58,7 @@ typography:
 rounded:
   sm: "10px"
   md: "16px"
+  lg: "20px"
   pill: "999px"
 spacing:
   xs: "6px"
@@ -132,8 +133,8 @@ streaks and confetti.
 
 **Key Characteristics:**
 - One accent (teal) on a navy-and-neutral base; status colors only for status.
-- Soft 16px cards with hairline borders and faint shadows; flat everywhere else.
-- Large, tabular, tightly tracked numerals for money; small muted labels above them.
+- Three tiers: one hero per page (20px, the larger shadow), 16px cards with hairline borders and faint shadows for working surfaces, and supporting lists flat on the page.
+- Large, tabular, tightly tracked numerals for money, with the peso sign and centavos stepping back; small muted labels above them.
 - Light and dark from one set of role-based tokens, never hard-coded colors.
 - Plain Filipino-friendly labels; icons (Lucide) support text and never replace it.
 
@@ -200,8 +201,8 @@ Six sizes and no others: **12 · 14 · 16 · 20 · 26 · 34px**. Each is a named
 (`--fs-caption`, `--fs-ui`, `--fs-body`, `--fs-value`, `--fs-headline`, `--fs-display`) in
 `global.css`; pages and components never set a size of their own, and `typeScale.test.js` fails
 the build if one does. Four weights only: 400, 500, 600, 700.
-- **Display** (700, 34px, 1.1, -0.03em): the lead net figure in the dashboard summary strip, and
-  the big Quick Add amount field on the phone.
+- **Display** (700, 34px, 1.1, -0.03em): the lead net figure in the dashboard summary strip, the
+  figure in a stat hero (the phone's Today), and the big Quick Add amount field on the phone.
 - **Headline** (600, 26px desktop / 20px phone, -0.01em): page titles.
 - **Value** (700, 20px, -0.02em, tabular): stat and summary figures, modal titles.
 - **Title / UI** (600, 14px): card titles, buttons, chips, table cells, nav items, banners.
@@ -215,6 +216,14 @@ the build if one does. Four weights only: 400, 500, 600, 700.
 and muted, never the other way round.
 
 **The One-Line Figure Rule.** A figure in the Dashboard summary strip never wraps. When the amount is too long for its box it shrinks to fit, capped at its usual step of the scale. It is the only size outside the scale.
+
+**The Peso Figure Rule.** In a figure the pesos lead; the peso sign and the centavos are set at 0.6em,
+in the medium weight and (for a neutral figure) the muted colour, so ₱19,147.00 reads as "19,147". It is
+drawn by `Peso` in `ui.jsx` from `splitPeso`, and the text in the page is still exactly what `formatPeso`
+gives. In a table or list (`.amt`) the text is already small, so the sign and centavos recede by weight and
+colour only, never by size. A figure longer than 13 characters has already shrunk to fit and is shown whole,
+so nothing falls under 12px. `0.6em` is the second exception to the type scale; `typeScale.test.js` allows
+it for `.cur, .cents` and nowhere else.
 
 **The System-Fonts-Only Rule.** No web fonts. The privacy policy and offline use both depend
 on the app loading nothing external.
@@ -238,12 +247,18 @@ lift just enough to read as surfaces. Modals and floating panels use the larger
 steps between page, surface and sunken wells.
 
 ### Named Rules
+**The Three Tiers Rule.** One hero per page: the answer (the Dashboard summary, the phone's Today
+total). It has the 20px radius and the larger shadow and is the only element that does. Working
+surfaces (forms, charts, lists the person acts on) are 16px cards. Supporting lists (Recent activity,
+Helpful insights, the phone's By category and Entries) are `Card flat`: on the page, no fill, border or
+shadow, with one rule under the title. If a page has two heroes, one is a card.
+
 **The Whisper Shadow Rule.** A shadow should be felt, not seen. If you can describe the shadow,
 it's too strong.
 
 ## Shapes
 
-Soft but not bubbly: 16px on cards, 10px on buttons, fields, banners and nav items, and full
+Soft but not bubbly: 20px on the one hero, 16px on cards, 10px on buttons, fields, banners and nav items, and full
 pills for chips and badges. Borders are 1px hairlines; focus is a 2px teal outline. Icons are
 Lucide line icons at consistent sizes, inline with labels.
 
@@ -292,14 +307,17 @@ of generous touch targets.
   active tab turns accent-teal.
 
 ### Summary strip (signature)
-The dashboard's lead card: a four-cell strip, net on the left at 34px, then money in, money out
-and available balance at 20px, separated by hairlines. On a phone it stacks to two columns with
+The dashboard's hero: a five-cell strip, net on the left at 34px with one plain sentence under it
+(`monthVerdict`: "You kept 57% of what came in."), then money in, money out, available balance and
+net position at 20px, separated by hairlines. On a phone it stacks to two columns with
 the net and the last cell spanning the row.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** use the role tokens (`var(--surface)`, `var(--ink)`, `var(--line)`) so both themes work.
+- **Do** give each page one hero and let supporting lists sit flat; a page of equal boxes has no answer.
+- **Do** draw a peso amount through `Peso` / `Figure` (or an `.amt` cell with `Peso` inside), never as bare `formatPeso` text in a figure or amount column.
 - **Do** keep teal for the one main action and the active nav item; use status colors only for
   paid, due and stop.
 - **Do** set money in tabular lining numerals, largest and boldest on its card.

@@ -8,7 +8,7 @@ import { summarizeDay } from '../../lib/quickAdd.js'
 import { useAccounts, useTransactions, useToast } from '../../state/store.jsx'
 import { formatPeso } from '../../lib/money.js'
 import { formatDate, todayISO, addDaysISO } from '../../lib/format.js'
-import { Card, Button, Modal, EmptyState, Spinner, Badge, CatDot, Figure } from '../../components/ui.jsx'
+import { Card, Button, Modal, EmptyState, Spinner, Badge, CatDot, Figure, Peso } from '../../components/ui.jsx'
 import { categoryColor } from '../../state/store.jsx'
 import { amountTone } from '../../lib/analytics.js'
 
@@ -46,23 +46,24 @@ export default function Today() {
         <button type="button" className={`chip ${day === yesterday ? 'active' : ''}`} onClick={() => setDay(yesterday)}>Yesterday</button>
       </div>
 
-      <div className="grid cols-2 mb">
-        <div className="card stat"><span className="label">Spent</span><Figure text={formatPeso(summary.total)} /></div>
-        <div className="card stat"><span className="label">Expenses</span><span className="value">{summary.count}</span></div>
+      <div className="card stat hero mb">
+        <span className="label">Spent {day === today ? 'today' : 'yesterday'}</span>
+        <Figure text={formatPeso(summary.total)} />
+        <span className="small muted">{summary.count} {summary.count === 1 ? 'expense' : 'expenses'}</span>
       </div>
 
       {summary.categories.length > 0 && (
-        <Card title="By category" className="mb">
+        <Card flat title="By category" className="mb">
           {summary.categories.map((c) => (
             <div key={c.name} className="row between" style={{ padding: '6px 0' }}>
               <span className="row" style={{ gap: 8 }}><CatDot color={categoryColor(c.name)} />{c.name}</span>
-              <b>{formatPeso(c.amount)}</b>
+              <b className="amt"><Peso text={formatPeso(c.amount)} /></b>
             </div>
           ))}
         </Card>
       )}
 
-      <Card title="Entries">
+      <Card flat title="Entries">
         {summary.entries.length === 0 ? (
           <EmptyState icon={<ReceiptText size={24} />} title="Nothing recorded" action={<Link className="btn primary" to="/add">Add an expense</Link>} />
         ) : summary.entries.map((t) => (
@@ -74,7 +75,7 @@ export default function Today() {
                 {t.exportedAt ? <> · <Badge>Sent</Badge></> : null}
               </div>
             </div>
-            <b className={`amt ${amountTone(t)}`}>{formatPeso(t.amount, { sign: true })}</b>
+            <b className={`amt ${amountTone(t)}`}><Peso text={formatPeso(t.amount, { sign: true })} /></b>
             <button className="icon-btn" onClick={() => setRemoving(t)} aria-label={`Delete ${t.description}`}><Trash2 size={17} /></button>
           </div>
         ))}

@@ -60,9 +60,16 @@ describe('type scale — the stylesheet uses only the scale', () => {
       // One exception: a figure that shrinks to fit its box, never above a step of the scale (DESIGN.md → Typography).
       const fitted = /^min\(var\((--fs-[a-z]+)\), calc\(100cqi \/ \(var\(--chars, 12\) \* 0\.6\)\)\)$/.exec(v)
       if (fitted && fitted[1] in SCALE) continue
+      // The second exception: the peso sign and centavos of a Peso Figure sit at 0.6em of the figure.
+      if (v === '0.6em') continue
       if (!step || !(step[1] in SCALE)) bad.push(v)
     }
     expect(bad).toEqual([])
+  })
+
+  it('0.6em is used only by the peso sign and the centavos of a Peso Figure', () => {
+    const users = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^}]*font-size:\s*0\.6em[^}]*\}/g)].map((m) => m[1].trim())
+    for (const sel of users) expect(sel).toBe('.cur, .cents')
   })
 
   it('every font-weight is 400, 500, 600 or 700 (or a weight token)', () => {

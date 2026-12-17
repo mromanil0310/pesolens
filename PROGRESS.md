@@ -472,7 +472,7 @@ Not covered: amounts in the chart axes and tooltips; totals that run past 11 dig
 Dashboard check (maximum amounts, 375 / 820 / 1280 / 1440px): the strip, categories, recent activity and insights held; the donut centre overflowed its hole and the chart axis showed "₱150000.0M". Both fixed: `formatPesoCompact` now goes to B and T, and the donut centre uses `formatPesoFit` (whole pesos while they fit, compact otherwise).
 
 
-## "Time to record" reminder (uncommitted, not deployed)
+## "Time to record" reminder (merged in PR #5 and deployed 2026-12-17 as gh-pages c0077ba)
 
 Settings > Reminders (computer and phone): off by default; every day or once a week, at a time the user picks. Owner asked for email, text or mobile alert; **only the on-device alert was built**, because email and SMS need a server and a stored address or number, which breaks "no backend, nothing leaves the device". Nothing is sent; the pop-up text is fixed wording with no amounts.
 - `src/lib/recordReminder.js` (schedule and "should it speak" rules), `src/lib/reminderNotify.js` (permission, pop-up through the app's own service worker), `src/components/RecordReminder.jsx` (in-app banner on Dashboard and phone Today, and `useReminderTicker` in the app shell), `ReminderSettings.jsx`. Settings live in `db.meta` (`recordReminder`, `recordReminderDismissedFor`, `recordReminderNotifiedFor`); no database version change. `sw.js` gained a `notificationclick` handler only.
@@ -482,3 +482,27 @@ Settings > Reminders (computer and phone): off by default; every day or once a w
 - Checked in the browser (computer layout, local test data): toggle, blocked-notifications path, Dashboard banner, "Not today". NOT RUN: an actual pop-up (the preview pane blocks notifications and has no service worker), a real phone, iPhone (needs the app added to the Home Screen), the phone Settings card, light theme.
 - **"Add to my calendar"** (same card; `src/lib/reminderCalendar.js`): saves a small `.ics` file, a repeating event with an alarm at the chosen time (floating local time, daily or weekly on the chosen day, fixed UID so adding it again updates instead of duplicating). The phone's or computer's own calendar rings it even when PesoLens is closed. Made on the device; plain wording, no amounts; includes the app's own address as the event link. `reminderCalendar.test.js`; full verify 922/922. Checked in the browser: the button saves the expected file. NOT RUN: opening the file in a real calendar (Apple, Google, Outlook), and iPhone Home Screen app, where a downloaded file may not open the calendar sheet.
 - Not built: email / SMS.
+
+## UX redesign: three tiers and the Peso Figure (on design/ux-redesign, uncommitted, not deployed)
+
+Plan: `context/2026-12-17_UX-Redesign-Plan.md` (approved by the owner). Most of the old audit had already shipped; this pass is about hierarchy and how money reads.
+
+1. **Peso Figure.** `splitPeso` (`src/lib/money.js`) and `Peso` (`src/components/ui.jsx`): the pesos lead; the peso sign and the centavos are 0.6em, medium weight, muted for a neutral figure. `Figure` and every `.amt` cell (Dashboard activity, Transactions, Import, the duplicate / transfer / merge reviews, Receivables, phone Today) draw through it. In tables the sign and centavos recede by weight and colour only. A figure over 13 characters is shown whole so nothing falls under 12px. The text on the page is unchanged (`innerText` of the strip still reads `+₱19,147.00`).
+2. **Three tiers.** `.card.hero` (20px, the larger shadow; one per page), `.card.flat` / `<Card flat>` (supporting lists, no box). Dashboard: the summary is the hero; Recent activity and Helpful insights are flat. Phone Today: the day's total is the hero (display size); By category and Entries are flat. The Expenses count card became "1 expense" under the total.
+3. **Answer first.** The Dashboard's "Savings rate 57%" caption is now one plain sentence from `monthVerdict`: "You kept 57% of what came in." / "You spent ₱2,500.00 more than came in." / "Nothing came in, and ₱743.00 went out." Same net / income arithmetic. Reports still shows the savings rate.
+4. **Merchant to category in Quick Add** was already built (`suggestShortcut`), so nothing was done.
+5. **Phone pass:** Add (sticky Save, thumb-size chips) needed no change.
+
+DESIGN.md gained The Peso Figure Rule and The Three Tiers Rule; `typeScale.test.js` allows a second form, `0.6em`, for `.cur, .cents` only.
+
+Evidence: `npm run verify` on a clean copy: build OK, bundle scan clean, 950 / 950. Browser (local test profile): Dashboard at 1280px in dark and light; phone Today at 375px in dark and light; phone Add at 375px dark. Contrast: muted on surface 5.16 (light) and 6.41 (dark), per `contrast.mjs`.
+NOT RUN: a physical phone; the Peso Figure at 11-digit amounts in the browser (the one-line, fit and big-amount tests pass, and figures over 13 characters are shown whole); Reports, Accounts and the other stat-card pages at 375px; a screen reader reading a split figure; keyboard walk.
+
+## Calculation reconciliation (on fix/reconcile-calculations, uncommitted, not deployed)
+
+Report: `context/2026-12-17_Calculation-Reconciliation.md`. Four cross-page mismatches fixed, each with a test: Reports counted quarterly and six-monthly subscriptions at full price every month; the Transactions page totals used their own transfer filter; Accounts "Available" included archived accounts (Dashboard does not); the Dashboard insight "loans and cards due this month" added whole card balances (new `debtDueThisMonth` / `cardDueInputs` in `dues.js`). `src/test/reconcile.test.js` (17) runs one set of books through the shared layer against hand-worked numbers. Two judgment calls left for the owner (Insurance's "Due this month" counts paid premiums; the Debt Payments budget and the Reports loan & card line add whole card balances). `npm run verify` on a clean copy: build OK, bundle scan clean, 968 / 968. Not run: real records, a physical phone.
+
+### "Needs attention" is this month only (fix/reconcile-calculations, uncommitted)
+
+The count on Subscriptions, Insurance, Loans and Credit Cards used four rules. Insurance and Subscriptions counted the nearest due that was not paid, so a policy paid this month still showed 1 (its next premium, next month, was "not paid"), and a yearly plan due in August showed 1 now. Now one rule in `src/lib/dues.js`: `dueNeedsAttention` (still unpaid, and overdue or due this month; a card that owes counts while unpaid) and `attentionCount` (each subscription, policy, loan or card counted once). `src/test/attentionCount.test.js` (13). `npm run verify` clean copy: 981 / 981, bundle scan clean. Local sample data: Insurance 3 policies (AXA, Sun Life overdue, Maxicare; the car policy is paid), Subscriptions Nothing due, Loans 1 loan.
+

@@ -5,7 +5,7 @@ import { accountBalance, groupByAccount, cardsOwing, openingBalanceFor } from '.
 import { deleteAccountWithTransactions } from '../db/transferService.js'
 import { useAccounts, useTransactions, useToast } from '../state/store.jsx'
 import { cardStatus } from '../lib/creditCards.js'
-import { buildDueItems, cardDueItem, summarizeDues } from '../lib/dues.js'
+import { buildDueItems, cardDueItem, summarizeDues, attentionCount, KIND_CARD } from '../lib/dues.js'
 import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
@@ -37,11 +37,12 @@ export default function CreditCards() {
   const cardsOwed = cardsOwing(accounts, txns).total
   // "Due this month" is what is still unpaid among this month's card dues — the same figure the Financial Dues
   // page shows for cards, from the same code (src/lib/dues.js).
-  const monthlyDue = summarizeDues(buildDueItems({
+  const dueItems = buildDueItems({
     txns,
     cards: cardRows.map((c) => ({ account: c, balance: c.balance, txns: txnsByAccount.get(c.id) || [] })),
-  })).thisMonth.remaining
-  const needingAttention = cardRows.filter((c) => c.status === 'due' || c.status === 'overdue').length
+  })
+  const monthlyDue = summarizeDues(dueItems).thisMonth.remaining
+  const needingAttention = attentionCount(dueItems, KIND_CARD)
   const payableAccounts = (accounts || []).filter((a) => a.type !== 'credit')
 
   return (

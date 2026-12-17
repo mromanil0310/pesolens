@@ -14,7 +14,7 @@ import {
 import {
   createLoanReceivable, collectLoan, createExpectedIncome, receiveIncome, cancelExpectedIncome, ReceivableError,
 } from '../db/receivableService.js'
-import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
+import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure, Peso } from '../components/ui.jsx'
 import { DueCard } from '../components/DueBits.jsx'
 
 const TONE = {
@@ -80,7 +80,7 @@ export default function Receivables() {
       {summary.byCategory.length > 0 && (
         <Card title="Where it comes from" className="mb">
           {summary.byCategory.map((c) => (
-            <div key={c.category} className="entry-row"><div>{c.category}</div><span className="amt">{formatPeso(c.amount)}</span></div>
+            <div key={c.category} className="entry-row"><div>{c.category}</div><span className="amt"><Peso text={formatPeso(c.amount)} /></span></div>
           ))}
         </Card>
       )}

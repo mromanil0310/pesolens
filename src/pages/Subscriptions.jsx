@@ -5,6 +5,7 @@ import { useTransactions, useSubscriptions, useAccounts, useToast } from '../sta
 import { detectSubscriptions, annualizedCost, totalMonthlyCost, subscriptionDue } from '../lib/subscriptions.js'
 import { formatPeso, toCentavos, toPesos } from '../lib/money.js'
 import { todayISO } from '../lib/format.js'
+import { buildDueItems, attentionCount, KIND_SUBSCRIPTION } from '../lib/dues.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
@@ -38,7 +39,9 @@ export default function Subscriptions() {
   const cancelled = subs.filter((s) => s.status === 'cancelled')
   const monthlyTotal = totalMonthlyCost(rows)
   const annualTotal = rows.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
-  const needsAttentionCount = rows.filter((r) => r.due && r.due.status !== 'paid').length
+  // Counted when overdue, or due this month and not paid. A yearly plan due in August does not count yet.
+  const dueItems = buildDueItems({ subscriptions: subs, txns })
+  const needsAttentionCount = attentionCount(dueItems, KIND_SUBSCRIPTION)
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
 
   async function confirm(s) {

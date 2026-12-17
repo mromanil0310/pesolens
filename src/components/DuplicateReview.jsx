@@ -6,7 +6,7 @@ import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.
 import { findDuplicateGroups, groupId, DUPLICATE_TRANSACTIONS_DISMISSED_KEY } from '../lib/duplicates.js'
 import { formatPeso } from '../lib/money.js'
 import { formatDate } from '../lib/format.js'
-import { Modal, Button, EmptyState, Card } from './ui.jsx'
+import { Modal, Button, EmptyState, Card, Peso } from './ui.jsx'
 
 /**
  * Duplicate review. Shows groups of transactions that share the same
@@ -93,7 +93,7 @@ export default function DuplicateReview({ onClose }) {
                           </label>
                         </td>
                         <td className="small">{t.description}{t.notes ? <div className="muted">{t.notes}</div> : null}</td>
-                        <td className="col-amt amt">{formatPeso(t.amount, { sign: true })}</td>
+                        <td className="col-amt amt"><Peso text={formatPeso(t.amount, { sign: true })} /></td>
                         <td className="small muted">{t.reviewed ? 'Yes' : 'No'}</td>
                       </tr>
                     ))}

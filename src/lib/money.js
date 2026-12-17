@@ -69,6 +69,16 @@ export function formatPeso(centavos, { sign = false, decimals = 2 } = {}) {
   return formatted
 }
 
+/**
+ * Split a text from formatPeso into its parts, so the pesos can lead while the peso sign and the
+ * centavos recede (the Peso Figure). sign + symbol + whole + cents is always the text it was given.
+ * Returns null for anything that is not a plain peso amount (a dash, a compact label, other text).
+ */
+export function splitPeso(text) {
+  const m = /^([+-]?)(₱)(\d{1,3}(?:,\d{3})*|\d+)(\.\d+)?$/.exec(typeof text === 'string' ? text : '')
+  return m ? { sign: m[1], symbol: m[2], whole: m[3], cents: m[4] || '' } : null
+}
+
 /** Compact peso label for axes, e.g. ₱1.5k, ₱2.3M, ₱100.0B. */
 export function formatPesoCompact(centavos) {
   const value = Math.abs((centavos || 0) / 100)

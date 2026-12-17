@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Plus, Wallet, Pencil, Landmark, Smartphone, PiggyBank, Banknote, Merge } from 'lucide-react'
 import { ACCOUNT_TYPES } from '../db/db.js'
-import { isLiability, balances, assetTotal, groupByAccount } from '../lib/ledger.js'
+import { isLiability, balances, availableFunds, groupByAccount } from '../lib/ledger.js'
 import { useAccounts, useTransactions, useToast, useMeta } from '../state/store.jsx'
 import { formatPeso } from '../lib/money.js'
 import { findAccountMergeCandidates, groupId, ACCOUNT_MERGE_DISMISSED_KEY } from '../lib/accountDuplicates.js'
@@ -36,7 +36,7 @@ export default function Accounts() {
     balance: balanceOf.get(a.id),
     count: (txnsByAccount.get(a.id) || []).length,
   }))
-  const totalAssets = assetTotal(accounts, txns)
+  const totalAssets = availableFunds(accounts, txns)
 
   return (
     <>

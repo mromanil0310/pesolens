@@ -7,7 +7,8 @@ import { monthKey, currentMonthKey, formatMonth, monthPhrase, previousMonthLabel
 import { formatPeso } from './money.js'
 import { totalMonthlyCost } from './subscriptions.js'
 import { totalDueInMonth } from './insurance.js'
-import { isPaidOff, totalMonthlyDue } from './loans.js'
+import { isPaidOff } from './loans.js'
+import { debtDueThisMonth } from './dues.js'
 import { cardsOwing } from './ledger.js'
 
 export function isTransfer(t) {
@@ -187,7 +188,7 @@ export function buildInsights(txns, thisKey, prevKey, subscriptions = [], extras
     const parts = []
     if (activeLoans.length > 0) parts.push(`${activeLoans.length} loan${activeLoans.length > 1 ? 's' : ''}`)
     if (cards.count > 0) parts.push(`${cards.count} credit card${cards.count > 1 ? 's' : ''}`)
-    const due = Math.round(totalMonthlyDue(activeLoans) + cards.total)
+    const due = Math.round(debtDueThisMonth({ loans: activeLoans, accounts: extras.accounts, txns: extras.txns }, extras.today ? { today: extras.today } : {}))
     insights.push({ tone: 'neutral', text: `${you} have ${parts.join(' and ')} with ${formatPeso(due)} due this month.` })
   }
 

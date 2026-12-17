@@ -10,7 +10,7 @@ import {
   totalIncome, totalExpenses, netCashFlow, savingsRate, spendingByCategory, spendingByAccount,
   incomeByCategory, monthlyTrend, availableMonths,
 } from '../lib/analytics.js'
-import { annualizedCost } from '../lib/subscriptions.js'
+import { annualizedCost, totalMonthlyCost } from '../lib/subscriptions.js'
 import { totalDueInMonth, annualCost, INSURANCE_FREQUENCIES } from '../lib/insurance.js'
 import { isPaidOff, totalMonthlyDue, remainingAmount } from '../lib/loans.js'
 import { cardsOwing } from '../lib/ledger.js'
@@ -70,7 +70,7 @@ export default function Reports() {
   const byIncome = incomeByCategory(inRange)
   const trend = monthlyTrend(txns, currentMonthKey(), 12)
   const confirmedSubs = (subs || []).filter((s) => s.status === 'confirmed')
-  const recurringMonthly = confirmedSubs.reduce((a, s) => a + (s.frequency === 'annual' ? s.amount / 12 : s.frequency === 'weekly' ? s.amount * 4.33 : s.frequency === 'biweekly' ? s.amount * 2.17 : s.amount), 0)
+  const recurringMonthly = totalMonthlyCost(confirmedSubs)
   const recurringAnnual = confirmedSubs.reduce((a, s) => a + annualizedCost(s.amount, s.frequency), 0)
 
   // Insurance — what is billed this month, and the yearly total.
@@ -82,6 +82,7 @@ export default function Reports() {
   const activeLoans = loans.filter((l) => !isPaidOff(l))
   const cardDebt = cardsOwing(accounts, txns)
   const owingCards = cardDebt.cards.map((c) => ({ ...c.account, owed: c.owed }))
+  // Instalments plus what the cards owe: the same figure as the Debt Payments budget. It is not "due this month" (see reportsCommitments.test.js).
   const debtDue = totalMonthlyDue(activeLoans) + cardDebt.total
   const debtRemaining = activeLoans.reduce((a, l) => a + remainingAmount(l), 0) + cardDebt.total // loans' remaining plus what the cards owe
 

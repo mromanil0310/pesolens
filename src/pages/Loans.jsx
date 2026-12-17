@@ -5,7 +5,7 @@ import { accountBalance, groupByAccount } from '../lib/ledger.js'
 import { useLoans, useAccounts, useTransactions, useToast } from '../state/store.jsx'
 import { remainingAmount, isPaidOff, nextDueDate, loanStatus, monthsRemaining, needsAttention, installmentFor, lastLoanPayment, loanDue, trackedInstallments, paidBeforeTrackingFromEntry } from '../lib/loans.js'
 import AdjustInstallmentModal from '../components/AdjustInstallmentModal.jsx'
-import { buildDueItems, summarizeDues } from '../lib/dues.js'
+import { buildDueItems, summarizeDues, attentionCount, KIND_LOAN } from '../lib/dues.js'
 import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
 import AccountModal from '../components/AccountModal.jsx'
@@ -47,9 +47,10 @@ export default function Loans() {
 
   // "Due this month" is what is still unpaid among this month's loan installments — the same figure the Financial
   // Dues page shows for loans, from the same code (src/lib/dues.js).
-  const monthlyDue = summarizeDues(buildDueItems({ loans, txns })).thisMonth.remaining
+  const dueItems = buildDueItems({ loans, txns })
+  const monthlyDue = summarizeDues(dueItems).thisMonth.remaining
   const totalRemaining = rows.reduce((a, r) => a + r.remaining, 0)
-  const needingAttention = rows.filter((r) => needsAttention(r)).length
+  const needingAttention = attentionCount(dueItems, KIND_LOAN)
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
 
   async function remove(id) { await db.loans.delete(id); toast.push('Loan removed.', 'good') }

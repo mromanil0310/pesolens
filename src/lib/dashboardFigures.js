@@ -6,6 +6,7 @@ import { availableFunds, netWorth, liabilityTotal } from './ledger.js'
 import { lastDayOfMonth, monthKey } from './format.js'
 import { isTransfer } from './analytics.js'
 import { transactionsLink } from './txnFilters.js'
+import { formatPeso } from './money.js'
 
 export const OTHER_CATEGORIES = 'Other categories'
 const UNCATEGORIZED = 'Uncategorized'
@@ -133,4 +134,18 @@ export function trendLabel(trend, vs) {
   if (trend.direction === 'same') return `Same as ${vs}`
   if (trend.direction === 'flat') return `About the same as ${vs}`
   return `${trend.direction === 'up' ? '▲' : '▼'} ${trend.pct}% vs ${vs}`
+}
+
+/**
+ * The one plain sentence under the Dashboard's net figure: what the month came to, in words.
+ * Takes the month's income and expenses in centavos (transfers already left out) and does no new maths:
+ * the percentage is the same net / income the savings rate has always been.
+ */
+export function monthVerdict({ income, expenses }) {
+  if (!(income > 0)) return expenses > 0 ? `Nothing came in, and ${formatPeso(expenses)} went out.` : 'Nothing recorded yet.'
+  const net = income - expenses
+  if (net < 0) return `You spent ${formatPeso(-net)} more than came in.`
+  if (net === 0) return 'You spent everything that came in.'
+  const pct = Math.round((net / income) * 100)
+  return pct < 1 ? 'You kept less than 1% of what came in.' : `You kept ${pct}% of what came in.`
 }

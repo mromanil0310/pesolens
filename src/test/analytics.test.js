@@ -68,10 +68,10 @@ describe('buildInsights — recurring commitments', () => {
     { startDate: '2026-05-10', frequency: 'monthly', premiumAmount: 100000 },
   ]
   const loans = [
-    { originalAmount: 1000000, monthlyDue: 50000, installmentsPaid: 0 },
-    { originalAmount: 100000, monthlyDue: 20000, installmentsPaid: 5 }, // paid off
+    { id: 1, originalAmount: 1000000, monthlyDue: 50000, installmentsPaid: 0, startDate: '2026-12-05' },
+    { id: 2, originalAmount: 100000, monthlyDue: 20000, installmentsPaid: 5, startDate: '2026-06-05' }, // paid off
   ]
-  const accounts = [{ id: 1, type: 'credit', openingBalance: 300000 }]
+  const accounts = [{ id: 1, type: 'credit', openingBalance: 300000, dueDay: 28 }]
   const texts = (extras) => buildInsights(month, '2026-12', '2026-11', subs, { currentMonth: '2026-12', ...extras }).map((i) => i.text)
 
   it('names subscriptions as recurring subscription payments', () => {
@@ -89,8 +89,9 @@ describe('buildInsights — recurring commitments', () => {
     expect(texts({ policies: quarterlyOnly }).find((t) => t.includes('insurance'))).toBe('You have 1 insurance policy with nothing due this month.')
   })
 
-  it('adds a loans and cards line: loan installments plus card balances, paid-off loans left out', () => {
-    const line = texts({ loans, accounts, txns: [], month: '2026-12' }).find((t) => t.includes('loan'))
+  // "Due this month" is what is still unpaid this month, the same figure the Loans, Credit Cards and Financial Dues pages show.
+  it('adds a loans and cards line: what is still to pay this month, paid-off loans left out', () => {
+    const line = texts({ loans, accounts, txns: [], month: '2026-12', today: '2026-12-17' }).find((t) => t.includes('loan'))
     expect(line).toBe('You have 1 loan and 1 credit card with ₱3,500.00 due this month.')
   })
 
