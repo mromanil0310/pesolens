@@ -1,0 +1,13 @@
+{
+  "appId": "com.pesolens.app",
+  "appName": "PesoLens",
+  "webDir": "dist",
+  "android": {
+    "webContentsDebuggingEnabled": false,
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}
