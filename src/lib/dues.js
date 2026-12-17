@@ -133,6 +133,30 @@ export function cardDueInputs(accounts, txns) {
 }
 
 /**
+ * Does this due need the user's attention today? "Needs attention" is about THIS MONTH: something still unpaid
+ * that is overdue or falls due this month. A due that is paid, or that falls in a later month (an annual
+ * subscription in August, next month's premium after this month's was paid), needs nothing yet.
+ * A credit card that still owes this month is the exception: it has a balance and not always a date, so unpaid
+ * is enough. Pure; judged from the item buildDueItems made, so every page agrees.
+ */
+export function dueNeedsAttention(item, today = todayISO()) {
+  if (!item || !(item.remaining > 0)) return false
+  if (item.kind === KIND_CARD) return true
+  if (!item.dueDate) return false
+  return monthKey(item.dueDate) <= monthKey(today)
+}
+
+/**
+ * How many subscriptions, policies, loans or cards of one kind need attention: each counted once, however many
+ * of its dues are open (a policy with two unpaid premiums is one policy).
+ */
+export function attentionCount(items, kind, today = todayISO()) {
+  const sources = new Set()
+  for (const i of items || []) if (i.kind === kind && dueNeedsAttention(i, today)) sources.add(i.sourceId)
+  return sources.size
+}
+
+/**
  * What is still unpaid this month on loans and credit cards together: the Loans page's "Due this month" plus the
  * Credit Cards page's, from the same code the Financial Dues page uses. Reports and the Dashboard insight say
  * "due this month" with this figure.

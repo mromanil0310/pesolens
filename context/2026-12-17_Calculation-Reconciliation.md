@@ -20,6 +20,9 @@ Full gate on a clean copy: build OK, bundle scan clean, **968 / 968** (950 befor
 The existing insight test used a loan and a card with no due dates; it now gives them dates, because an undated loan or
 card is not due in any month on any page.
 
+## Added after the first commit: Needs attention (uncommitted)
+| 5 | Subscriptions, Insurance "Needs attention" | Counted any item whose nearest due was not paid. A policy paid this month showed 1 (its next premium, next month, is not paid yet), and a yearly subscription due in August showed 1 now. Loans and Credit Cards already limited it to this month | `attentionCount` / `dueNeedsAttention`: unpaid, and overdue or due this month; each item once; all four pages |
+
 ## Checked and agreeing (no change)
 - Money In, Money Out, net, savings rate: Dashboard, Reports, Transactions (after #2), phone Today, the trend, the category,
   account and income lists. Transfers, receivable lends and collections, card payments and transfer-group rows are left out of all.

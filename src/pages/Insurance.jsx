@@ -9,6 +9,7 @@ import { formatDate, todayISO, currentMonthKey } from '../lib/format.js'
 import { Card, Button, Field, Modal, EmptyState, Spinner, Badge, Figure } from '../components/ui.jsx'
 import { DueBadge, DueCard, NeedsAttention, RecordDueModal } from '../components/DueBits.jsx'
 import DuesTabs from '../components/DuesTabs.jsx'
+import { buildDueItems, attentionCount, KIND_INSURANCE } from '../lib/dues.js'
 
 const TYPE_TONE = { life: 'teal', health: 'good', car: 'navy', other: '' }
 const typeLabel = (v) => INSURANCE_TYPES.find((t) => t.value === v)?.label || v
@@ -35,7 +36,9 @@ export default function Insurance() {
 
   const dueThisMonth = totalDueInMonth(policies, currentMonthKey())
   const annualTotal = policies.reduce((a, p) => a + annualCost(p.premiumAmount, p.frequency), 0)
-  const dueSoonCount = rows.filter((r) => r.due && r.due.status !== 'paid').length
+  // Counted when a premium is overdue, or due this month and not paid. Next month's does not count yet.
+  const dueItems = buildDueItems({ policies, txns })
+  const dueSoonCount = attentionCount(dueItems, KIND_INSURANCE)
   const accountName = new Map((accounts || []).map((a) => [a.id, a.name]))
 
   async function remove(id) { await db.insurancePolicies.delete(id); toast.push('Insurance policy removed.', 'good') }
