@@ -54,7 +54,7 @@ export default function Receivables() {
       <div className="page-head row between wrap">
         <div>
           <h1>Receivables</h1>
-          <p>Money you expect to receive. It is not part of your account balances until it actually arrives.</p>
+          <p>Money you expect to receive. Not in your balances until it arrives.</p>
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
           <Button variant="ghost" onClick={() => setModal({ type: 'income' })} disabled={fundingAccounts.length === 0}>

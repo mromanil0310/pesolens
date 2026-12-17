@@ -70,7 +70,7 @@ export default function ImportFromPhone() {
     <>
       <div className="page-head">
         <h1>Import from phone</h1>
-        <p>Open the locked <code>.peso</code> file you made on your phone. It only adds records — nothing here is replaced or deleted.</p>
+        <p>Open your locked <code>.peso</code> file. It only adds records; nothing is overwritten.</p>
       </div>
 
       {summary && (
