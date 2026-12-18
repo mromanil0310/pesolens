@@ -44,17 +44,22 @@ describe('capacitor.config.json', () => {
     expect(config.android && config.android.allowMixedContent).toBe(false)
   })
 
-  it('uses the https:// androidScheme so the app origin stays same-origin', () => {
-    // Capacitor serves the bundled web app at https://localhost/ with this
-    // setting, which keeps `connect-src 'self'` effective inside the WebView.
+  it('uses https:// for both androidScheme and iosScheme so the app origin stays same-origin', () => {
+    // Capacitor serves the bundled web app at https://localhost/ on both
+    // platforms with these settings, which keeps `connect-src 'self'`
+    // effective inside the WebView. The default iOS scheme is capacitor://,
+    // which would break the CSP — don't fall back to it.
     expect(config.server && config.server.androidScheme).toBe('https')
+    expect(config.server && config.server.iosScheme).toBe('https')
   })
 
-  it('never ships the Chrome DevTools debug bridge enabled', () => {
-    // Enabling webContentsDebuggingEnabled on a release build lets any
-    // connected Chrome inspect the WebView — fine for a developer, a hole
-    // on a user's device. Keep it off at config level.
+  it('never ships the native WebView debug bridge enabled, on either platform', () => {
+    // Android: webContentsDebuggingEnabled lets any connected Chrome inspect
+    // the WebView. iOS: the same flag lets Safari's Web Inspector attach.
+    // Fine for a developer, a hole on a user's device. Keep both off at
+    // config level so a release build cannot accidentally ship them on.
     expect(config.android && config.android.webContentsDebuggingEnabled).toBe(false)
+    expect(config.ios && config.ios.webContentsDebuggingEnabled).toBe(false)
   })
 
   it('does not opt into loading other origins', () => {

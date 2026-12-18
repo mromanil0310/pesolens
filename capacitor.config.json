@@ -6,8 +6,13 @@
     "webContentsDebuggingEnabled": false,
     "allowMixedContent": false
   },
+  "ios": {
+    "webContentsDebuggingEnabled": false
+  },
   "server": {
     "androidScheme": "https",
+    "iosScheme": "https",
     "cleartext": false
   }
 }
+

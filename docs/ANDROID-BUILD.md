@@ -5,9 +5,9 @@ PesoLens wraps the existing web app in a native Android shell using
 rules, same privacy posture, same CSP — just packaged as an `.apk` you can
 install on a phone or publish to Google Play.
 
-> This document covers Android only. iOS uses the same approach but needs
-> Xcode on a Mac and a paid Apple Developer account; it will be set up
-> separately later.
+> This document covers Android only. For iOS see
+> [IOS-BUILD.md](IOS-BUILD.md) — same Capacitor pin, different toolchain
+> (Xcode and Swift Package Manager on a Mac).
 
 ## What you need (one-time)
 
