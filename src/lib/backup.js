@@ -30,7 +30,7 @@ const ABSENT_MEANS_EMPTY = new Set(['receivables'])
 /** Deliberately not backed up: photos would make the file too large to open. */
 export const EXCLUDED_TABLES = ['receipts']
 /** `meta` keys that describe THIS device, so a restore never overwrites them. */
-const DEVICE_LOCAL_META = ['deviceMode', 'deviceId', 'keepReceiptImages', 'backupNudgeSnoozedUntil']
+const DEVICE_LOCAL_META = ['deviceMode', 'deviceId', 'keepReceiptImages', 'backupNudgeSnoozedUntil', 'installPromptSnoozedUntil']
 
 /** Read every table into a plain object. */
 export async function dumpDatabase() {

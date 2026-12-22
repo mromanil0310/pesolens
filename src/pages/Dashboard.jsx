@@ -1,4 +1,5 @@
 import BackupNudge from '../components/BackupNudge.jsx'
+import InstallPrompt from '../components/InstallPrompt.jsx'
 import RecordReminder from '../components/RecordReminder.jsx'
 import { useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -94,6 +95,8 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
+      <InstallPrompt />
 
       {!hasData ? (
         <FirstRun hasAccounts={accounts.length > 0} />

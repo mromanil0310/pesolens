@@ -1,4 +1,5 @@
 import BackupNudge from '../../components/BackupNudge.jsx'
+import InstallPrompt from '../../components/InstallPrompt.jsx'
 import RecordReminder from '../../components/RecordReminder.jsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -38,6 +39,7 @@ export default function Today() {
         <h1>{day === today ? 'Today' : 'Yesterday'}</h1>
         <p>{formatDate(day)} · only what was recorded on this device, not your full finances.</p>
       </div>
+      <InstallPrompt />
       <BackupNudge mode="mobile" />
       <RecordReminder mode="mobile" />
 
