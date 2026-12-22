@@ -1,11 +1,22 @@
 import { defineConfig } from 'vite'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { ocrAssets } from './scripts/ocr-assets.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
+
+// Build-time stamp shown in Settings so a bug report can name the exact deploy.
+// Pure read, no network: package.json for the version, git for a short hash,
+// today for the date. Each falls back silently so an offline build still works.
+const pkg = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'))
+let gitHash = 'dev'
+try {
+  gitHash = execSync('git rev-parse --short HEAD', { cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || 'dev'
+} catch {}
+const buildDate = new Date().toISOString().slice(0, 10)
 
 // Inject the build's JS/CSS list into the hand-written service worker so install
 // precaches everything the app can run — including the lazily loaded PDF, Excel
@@ -64,6 +75,11 @@ const httpsCerts = existsSync(certFile) && existsSync(keyFile)
 export default defineConfig({
   base: './',
   plugins: [ocrAssets(), precacheServiceWorker()],
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_HASH__: JSON.stringify(gitHash),
+    __BUILD_DATE__: JSON.stringify(buildDate),
+  },
   esbuild: {
     jsx: 'automatic',
   },

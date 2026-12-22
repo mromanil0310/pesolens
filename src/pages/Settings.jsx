@@ -18,6 +18,14 @@ import ReminderSettings from '../components/ReminderSettings.jsx'
 import { undoImportBatch } from '../db/importService.js'
 import { exportTransactionsCSV, exportTransactionsExcel, downloadBlob } from '../lib/exportData.js'
 import { formatDate } from '../lib/format.js'
+import { formatVersion } from '../lib/appVersion.js'
+
+// Build-time globals injected by Vite's `define` (see vite.config.js). In a
+// non-Vite runtime (tests, SSR) they are undefined and formatVersion treats
+// them as missing fields.
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : undefined
+const BUILD_HASH = typeof __BUILD_HASH__ === 'string' ? __BUILD_HASH__ : undefined
+const BUILD_DATE = typeof __BUILD_DATE__ === 'string' ? __BUILD_DATE__ : undefined
 import { Card, Button, Field, Modal, Spinner, Badge } from '../components/ui.jsx'
 
 export default function Settings() {
@@ -234,7 +242,9 @@ export default function Settings() {
         </div>
       </Card>
 
-      <p className="small muted" style={{ textAlign: 'center', marginTop: 24 }}>PesoLens v1.0 · A free, open, privacy-first money organizer · Works offline</p>
+      <p className="small muted" style={{ textAlign: 'center', marginTop: 24 }}>
+        PesoLens {formatVersion({ version: APP_VERSION, hash: BUILD_HASH, date: BUILD_DATE })} · A free, open, privacy-first money organizer · Works offline
+      </p>
 
       {confirmModal && <ConfirmModal {...confirmModal} onClose={() => setConfirmModal(null)} />}
       {restorePreview && (

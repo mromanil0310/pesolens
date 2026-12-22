@@ -11,6 +11,14 @@ import { Card, Button, Field } from '../../components/ui.jsx'
 import ModeCard from '../../components/ModeCard.jsx'
 import InstallHelp from '../../components/InstallHelp.jsx'
 import ReminderSettings from '../../components/ReminderSettings.jsx'
+import { formatVersion } from '../../lib/appVersion.js'
+
+// Build-time globals injected by Vite's `define` (see vite.config.js). In a
+// non-Vite runtime (tests, SSR) they are undefined and formatVersion treats
+// them as missing fields.
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : undefined
+const BUILD_HASH = typeof __BUILD_HASH__ === 'string' ? __BUILD_HASH__ : undefined
+const BUILD_DATE = typeof __BUILD_DATE__ === 'string' ? __BUILD_DATE__ : undefined
 
 export default function MobileSettings() {
   const keepImages = useMeta('keepReceiptImages', false)
@@ -58,6 +66,10 @@ export default function MobileSettings() {
           The local database itself is not encrypted, so keep your phone locked.
         </p>
       </Card>
+
+      <p className="small muted" style={{ textAlign: 'center', marginTop: 16 }}>
+        PesoLens {formatVersion({ version: APP_VERSION, hash: BUILD_HASH, date: BUILD_DATE })}
+      </p>
     </>
   )
 }
